@@ -1,0 +1,11 @@
+{
+  "name": "briefready",
+  "private": true,
+  "version": "0.1.0",
+  "scripts": {
+    "frontend:dev": "npm --prefix frontend run dev",
+    "frontend:build": "npm --prefix frontend run build",
+    "backend:dev": "powershell -ExecutionPolicy Bypass -Command \"cd backend; .\\.venv\\Scripts\\python.exe -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000\"",
+    "backend:test": "powershell -ExecutionPolicy Bypass -Command \"cd backend; .\\.venv\\Scripts\\python.exe -m pytest -v\""
+  }
+}
