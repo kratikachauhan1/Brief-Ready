@@ -13,4 +13,5 @@ class EvidenceResponse(ORMModel):
     timestamp_label: Optional[str]
     start_offset: Optional[int]
     end_offset: Optional[int]
+    is_verified: bool = False
     created_at: datetime

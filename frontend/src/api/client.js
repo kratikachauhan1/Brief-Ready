@@ -66,4 +66,20 @@ export const api = {
       method: "POST",
       body: JSON.stringify(payload),
     }),
+  analyzeSource: (projectId, sourceId) =>
+    request(`/projects/${projectId}/sources/${sourceId}/analyze`, {
+      method: "POST",
+    }),
+  getGoogleMeetStatus: () => request("/integrations/google-meet/status"),
+  getGoogleMeetAuthUrl: () => request("/integrations/google-meet/auth-url"),
+  disconnectGoogleMeet: () =>
+    request("/integrations/google-meet/disconnect", {
+      method: "POST",
+    }),
+  listGoogleMeetings: () => request("/integrations/google-meet/meetings"),
+  importGoogleMeeting: (payload) =>
+    request("/integrations/google-meet/import", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
 };

@@ -1,4 +1,4 @@
-from typing import List, Optional
+from typing import List, Optional, Tuple
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
@@ -9,8 +9,10 @@ from app.models.project import Project
 from app.models.requirement import Requirement
 from app.models.source import Source
 from app.schemas.common import DashboardStats
-from app.schemas.project import ProjectCreate, ProjectSummary, ProjectUpdate
-from app.schemas.source import SourceCreate
+from app.schemas.extraction import AnalysisResultSummary
+from app.schemas.project import ProjectCreate, ProjectDetail, ProjectSummary, ProjectUpdate
+from app.schemas.source import SourceCreate, SourceResponse
+from app.services import ai_extraction
 
 
 def _build_project_summary(db: Session, project: Project) -> ProjectSummary:
@@ -87,7 +89,7 @@ def get_project_detail(db: Session, project_id: int) -> Optional[Project]:
     return db.scalar(stmt)
 
 
-def create_project(db: Session, payload: ProjectCreate) -> Project:
+def create_project(db: Session, payload: ProjectCreate) -> ProjectDetail:
     clean_conversation = (
         payload.initial_conversation.strip()
         if payload.initial_conversation and payload.initial_conversation.strip()
@@ -103,6 +105,7 @@ def create_project(db: Session, payload: ProjectCreate) -> Project:
     db.add(project)
     db.flush()
 
+    created_source_id: Optional[int] = None
     if clean_conversation:
         source_title = (
             payload.conversation_title.strip()
@@ -117,9 +120,23 @@ def create_project(db: Session, payload: ProjectCreate) -> Project:
             raw_content=clean_conversation,
         )
         db.add(source)
+        db.flush()
+        created_source_id = source.id
 
     db.commit()
-    return get_project_detail(db, project.id)  # type: ignore[return-value]
+
+    latest_analysis: Optional[AnalysisResultSummary] = None
+    if created_source_id is not None and payload.analyze_initial:
+        latest_analysis = ai_extraction.analyze_source(
+            db=db,
+            project_id=project.id,
+            source_id=created_source_id,
+        )
+
+    detail_orm = get_project_detail(db, project.id)
+    detail = ProjectDetail.model_validate(detail_orm)
+    detail.latest_analysis = latest_analysis
+    return detail
 
 
 def update_project(
@@ -151,7 +168,7 @@ def delete_project(db: Session, project_id: int) -> bool:
 
 def add_source_to_project(
     db: Session, project_id: int, payload: SourceCreate
-) -> Optional[Source]:
+) -> Optional[Tuple[SourceResponse, Optional[AnalysisResultSummary]]]:
     project = db.get(Project, project_id)
     if not project:
         return None
@@ -172,7 +189,18 @@ def add_source_to_project(
 
     db.commit()
     db.refresh(source)
-    return source
+
+    analysis: Optional[AnalysisResultSummary] = None
+    if payload.analyze:
+        analysis = ai_extraction.analyze_source(
+            db=db,
+            project_id=project.id,
+            source_id=source.id,
+        )
+
+    response = SourceResponse.model_validate(source)
+    response.analysis = analysis
+    return response, analysis
 
 
 def list_project_sources(db: Session, project_id: int) -> Optional[List[Source]]:

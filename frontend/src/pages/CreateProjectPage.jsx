@@ -38,13 +38,22 @@ export default function CreateProjectPage() {
         source_type: sourceType,
         participants: participants.trim() || null,
       });
+
+      let banner = "Project created successfully.";
+      if (conversation.trim().length > 0) {
+        if (created.latest_analysis?.status === "completed") {
+          banner = `Project saved. ${created.latest_analysis.message}`;
+        } else if (created.latest_analysis?.status === "skipped") {
+          banner = `Project & conversation saved. ${created.latest_analysis.message}`;
+        } else if (created.latest_analysis?.status === "failed") {
+          banner = `Project & conversation saved, but AI extraction failed: ${created.latest_analysis.message}`;
+        } else {
+          banner = "Project and initial client conversation saved successfully.";
+        }
+      }
+
       navigate(`/projects/${created.id}`, {
-        state: {
-          banner:
-            conversation.trim().length > 0
-              ? "Project and initial client conversation saved successfully."
-              : "Project created successfully. Add a client conversation whenever you are ready.",
-        },
+        state: { banner },
       });
     } catch (err) {
       setError(err.message || "Failed to save project. Please try again.");

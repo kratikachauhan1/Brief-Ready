@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import TYPE_CHECKING, List, Optional
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, String, Text
+from sqlalchemy import Boolean, DateTime, Float, ForeignKey, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base, utc_now
@@ -21,6 +21,11 @@ class Requirement(Base):
         nullable=False,
         index=True,
     )
+    source_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("sources.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
     code: Mapped[Optional[str]] = mapped_column(String(40), nullable=True)
     title: Mapped[str] = mapped_column(String(250), nullable=False)
     description: Mapped[str] = mapped_column(Text, nullable=False)
@@ -34,11 +39,29 @@ class Requirement(Base):
         nullable=False,
         default="medium",
     )
+    # AI extraction status: STATED | UNCLEAR | MISSING | CONFLICT
     status: Mapped[str] = mapped_column(
         String(50),
         nullable=False,
-        default="pending_review",
+        default="STATED",
         index=True,
+    )
+    confidence_score: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    explanation: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    actor_type: Mapped[str] = mapped_column(
+        String(50),
+        nullable=False,
+        default="client_request",
+    )
+    polarity: Mapped[str] = mapped_column(
+        String(50),
+        nullable=False,
+        default="requirement",
+    )
+    approval_status: Mapped[str] = mapped_column(
+        String(40),
+        nullable=False,
+        default="pending",
     )
     is_missing_info: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     has_conflict: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)

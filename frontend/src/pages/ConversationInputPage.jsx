@@ -53,6 +53,7 @@ export default function ConversationInputPage() {
         projectId: Number(selectedProjectId),
         projectName: targetProject?.name || `Project #${selectedProjectId}`,
         sourceTitle: saved.title,
+        analysis: saved.analysis || null,
       });
     } finally {
       setSaving(false);
@@ -90,17 +91,24 @@ export default function ConversationInputPage() {
 
           {savedInfo && (
             <AlertBanner
-              variant="success"
+              variant={
+                savedInfo.analysis?.status === "failed" ? "info" : "success"
+              }
               title="Conversation saved"
               message={
                 <span>
                   Saved <strong>{savedInfo.sourceTitle}</strong> to{" "}
                   <strong>{savedInfo.projectName}</strong>.{" "}
+                  {savedInfo.analysis?.message && (
+                    <span className="block pt-1">
+                      {savedInfo.analysis.message}
+                    </span>
+                  )}{" "}
                   <Link
                     to={`/projects/${savedInfo.projectId}`}
                     className="font-semibold underline hover:text-emerald-950"
                   >
-                    Open project
+                    Open project &amp; inspect requirements
                   </Link>
                 </span>
               }

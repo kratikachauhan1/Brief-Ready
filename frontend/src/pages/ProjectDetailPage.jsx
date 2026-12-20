@@ -1,12 +1,16 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import {
+  AlertTriangle,
   ArrowLeft,
+  CheckCircle2,
   CheckSquare,
+  Clock,
   FileSearch,
   Link2,
   MessageSquareText,
   Plus,
+  Sparkles,
   Trash2,
   Users,
 } from "lucide-react";
@@ -15,7 +19,12 @@ import ConversationForm from "../components/projects/ConversationForm";
 import AlertBanner from "../components/ui/AlertBanner";
 import EmptyState from "../components/ui/EmptyState";
 import StatusBadge from "../components/ui/StatusBadge";
-import { getSourceTypeLabel } from "../constants/projectTypes";
+import {
+  ACTOR_TYPE_LABELS,
+  POLARITY_LABELS,
+  REQUIREMENT_STATUS_META,
+  getSourceTypeLabel,
+} from "../constants/projectTypes";
 import { formatDateTime } from "../utils/format";
 
 export default function ProjectDetailPage() {
@@ -25,9 +34,11 @@ export default function ProjectDetailPage() {
 
   const [project, setProject] = useState(null);
   const [activeTab, setActiveTab] = useState("sources");
+  const [statusFilter, setStatusFilter] = useState("ALL");
   const [showAddForm, setShowAddForm] = useState(false);
   const [loading, setLoading] = useState(true);
   const [savingSource, setSavingSource] = useState(false);
+  const [analyzingSourceId, setAnalyzingSourceId] = useState(null);
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState("");
   const [banner, setBanner] = useState(location.state?.banner || "");
@@ -52,20 +63,52 @@ export default function ProjectDetailPage() {
   async function handleAddSource(payload) {
     setSavingSource(true);
     setBanner("");
+    setError("");
     try {
-      await api.saveSource(project.id, payload);
+      const saved = await api.saveSource(project.id, payload);
       setShowAddForm(false);
-      setBanner("New source conversation saved to this project.");
+      if (saved.analysis?.status === "completed") {
+        setBanner(`Source saved. ${saved.analysis.message}`);
+        setActiveTab("requirements");
+      } else if (saved.analysis?.status === "skipped") {
+        setBanner(`Source saved. ${saved.analysis.message}`);
+      } else if (saved.analysis?.status === "failed") {
+        setError(`Source saved, but AI extraction failed: ${saved.analysis.message}`);
+      } else {
+        setBanner("New source conversation saved to this project.");
+      }
       await loadProject();
     } finally {
       setSavingSource(false);
     }
   }
 
+  async function handleRunExtraction(sourceId) {
+    setAnalyzingSourceId(sourceId);
+    setError("");
+    setBanner("");
+    try {
+      const result = await api.analyzeSource(project.id, sourceId);
+      if (result.status === "completed") {
+        setBanner(result.message);
+        setActiveTab("requirements");
+      } else if (result.status === "skipped") {
+        setBanner(result.message);
+      } else {
+        setError(result.message || "AI extraction failed.");
+      }
+      await loadProject();
+    } catch (err) {
+      setError(err.message || "Failed to run AI extraction.");
+    } finally {
+      setAnalyzingSourceId(null);
+    }
+  }
+
   async function handleDeleteProject() {
     if (!project) return;
     const confirmed = window.confirm(
-      `Delete "${project.name}" and all associated sources? This cannot be undone.`
+      `Delete "${project.name}" and all associated sources and requirements? This cannot be undone.`
     );
     if (!confirmed) return;
 
@@ -105,6 +148,20 @@ export default function ProjectDetailPage() {
     );
   }
 
+  const allEvidence = project.requirements.flatMap((req) =>
+    (req.evidence_references || []).map((ev) => ({
+      ...ev,
+      requirementCode: req.code || `REQ-${req.id}`,
+      requirementTitle: req.title,
+      requirementStatus: req.status,
+    }))
+  );
+
+  const filteredRequirements =
+    statusFilter === "ALL"
+      ? project.requirements
+      : project.requirements.filter((req) => req.status === statusFilter);
+
   const tabs = [
     {
       id: "sources",
@@ -121,10 +178,7 @@ export default function ProjectDetailPage() {
     {
       id: "evidence",
       label: "Evidence",
-      count: project.requirements.reduce(
-        (sum, req) => sum + (req.evidence_references?.length || 0),
-        0
-      ),
+      count: allEvidence.length,
       icon: Link2,
     },
     {
@@ -253,7 +307,7 @@ export default function ProjectDetailPage() {
                   <ConversationForm
                     onSubmit={handleAddSource}
                     submitting={savingSource}
-                    submitLabel="Save Conversation"
+                    submitLabel="Save & Extract Requirements"
                   />
                 </div>
               )}
@@ -262,7 +316,7 @@ export default function ProjectDetailPage() {
                 <EmptyState
                   icon={MessageSquareText}
                   title="No conversations saved yet"
-                  description="Paste client emails, discovery call notes, or chat logs to attach source evidence to this project."
+                  description="Paste client emails, discovery call notes, or import a Google Meet transcript to extract requirements."
                   action={
                     <button
                       type="button"
@@ -281,7 +335,7 @@ export default function ProjectDetailPage() {
                       key={source.id}
                       className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-card"
                     >
-                      <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div className="flex flex-wrap items-start justify-between gap-3">
                         <div>
                           <h3 className="text-base font-bold text-navy-900">
                             {source.title}
@@ -296,11 +350,21 @@ export default function ProjectDetailPage() {
                                 {source.participants}
                               </span>
                             )}
+                            <span>{formatDateTime(source.created_at)}</span>
                           </div>
                         </div>
-                        <span className="text-xs text-slate-400">
-                          {formatDateTime(source.created_at)}
-                        </span>
+
+                        <button
+                          type="button"
+                          onClick={() => handleRunExtraction(source.id)}
+                          disabled={analyzingSourceId === source.id}
+                          className="btn-secondary px-3 py-1.5 text-xs"
+                        >
+                          <Sparkles className="h-3.5 w-3.5 text-brand-600" />
+                          {analyzingSourceId === source.id
+                            ? "Analyzing..."
+                            : "Run AI Extraction"}
+                        </button>
                       </div>
 
                       <div className="mt-4 max-h-80 overflow-y-auto whitespace-pre-wrap rounded-xl border border-slate-100 bg-slate-50 p-4 text-sm leading-relaxed text-navy-800">
@@ -314,26 +378,202 @@ export default function ProjectDetailPage() {
           )}
 
           {activeTab === "requirements" && (
-            <EmptyState
-              icon={FileSearch}
-              title="No requirements extracted yet"
-              description="The SQLite requirements table is ready. AI requirement extraction is planned for the next phase, so no mock requirements are shown here."
-            />
+            <>
+              {project.requirements.length === 0 ? (
+                <EmptyState
+                  icon={FileSearch}
+                  title="No requirements extracted yet"
+                  description="Add a client conversation or click 'Run AI Extraction' on an existing source (requires GEMINI_API_KEY in backend/.env)."
+                />
+              ) : (
+                <div className="space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex flex-wrap gap-2">
+                      {["ALL", "STATED", "UNCLEAR", "MISSING", "CONFLICT"].map(
+                        (st) => (
+                          <button
+                            key={st}
+                            type="button"
+                            onClick={() => setStatusFilter(st)}
+                            className={`rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
+                              statusFilter === st
+                                ? "border-brand-600 bg-brand-600 text-white"
+                                : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                            }`}
+                          >
+                            {st}
+                          </button>
+                        )
+                      )}
+                    </div>
+                    <p className="text-xs text-slate-500">
+                      All AI-extracted items remain <strong>Pending Review</strong> until human approval.
+                    </p>
+                  </div>
+
+                  {filteredRequirements.map((req) => {
+                    const statusMeta = REQUIREMENT_STATUS_META[req.status] || {
+                      label: req.status,
+                      classes: "bg-slate-100 text-slate-700 border-slate-200",
+                    };
+                    return (
+                      <article
+                        key={req.id}
+                        className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-card"
+                      >
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="rounded-lg bg-navy-900 px-2.5 py-0.5 font-mono text-xs font-bold text-white">
+                              {req.code || `REQ-${req.id}`}
+                            </span>
+                            <span
+                              className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-bold ${statusMeta.classes}`}
+                            >
+                              {statusMeta.label}
+                            </span>
+                            <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-navy-700">
+                              {ACTOR_TYPE_LABELS[req.actor_type] || req.actor_type}
+                            </span>
+                            {req.polarity !== "requirement" && (
+                              <span className="rounded-full bg-purple-50 px-2.5 py-0.5 text-xs font-semibold text-purple-700">
+                                {POLARITY_LABELS[req.polarity] || req.polarity}
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="flex items-center gap-2 text-xs">
+                            {req.confidence_score !== null && (
+                              <span className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-0.5 font-semibold text-navy-700">
+                                Confidence: {Math.round(req.confidence_score * 100)}%
+                              </span>
+                            )}
+                            <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-0.5 font-semibold text-amber-700">
+                              <Clock className="h-3 w-3" />
+                              {req.approval_status === "approved"
+                                ? "Approved"
+                                : "Pending Review"}
+                            </span>
+                          </div>
+                        </div>
+
+                        <h3 className="mt-3 text-base font-bold text-navy-900">
+                          {req.title}
+                        </h3>
+                        <p className="mt-1 text-sm leading-relaxed text-slate-700">
+                          {req.description}
+                        </p>
+
+                        {req.explanation && (
+                          <p className="mt-2.5 text-xs leading-relaxed text-slate-500">
+                            <strong className="text-navy-700">Rationale:</strong>{" "}
+                            {req.explanation}
+                          </p>
+                        )}
+
+                        {req.evidence_references?.length > 0 && (
+                          <div className="mt-3 space-y-2">
+                            {req.evidence_references.map((ev) => (
+                              <div
+                                key={ev.id}
+                                className="rounded-xl border border-slate-200/80 bg-slate-50 p-3 text-xs"
+                              >
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <div className="flex flex-wrap items-center gap-2 font-semibold text-navy-700">
+                                    {ev.speaker && <span>{ev.speaker}</span>}
+                                    {ev.timestamp_label && (
+                                      <span className="rounded bg-white px-1.5 py-0.5 font-mono text-[11px] text-slate-500 ring-1 ring-slate-200">
+                                        {ev.timestamp_label}
+                                      </span>
+                                    )}
+                                  </div>
+                                  <span
+                                    className={`inline-flex items-center gap-1 font-semibold ${
+                                      ev.is_verified
+                                        ? "text-emerald-700"
+                                        : "text-amber-700"
+                                    }`}
+                                  >
+                                    {ev.is_verified ? (
+                                      <>
+                                        <CheckCircle2 className="h-3.5 w-3.5" />
+                                        Verified quote
+                                      </>
+                                    ) : (
+                                      <>
+                                        <AlertTriangle className="h-3.5 w-3.5" />
+                                        Unverified quote
+                                      </>
+                                    )}
+                                  </span>
+                                </div>
+                                <blockquote className="mt-1.5 border-l-2 border-brand-400 pl-3 italic text-slate-700">
+                                  "{ev.excerpt}"
+                                </blockquote>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </article>
+                    );
+                  })}
+                </div>
+              )}
+            </>
           )}
 
           {activeTab === "evidence" && (
-            <EmptyState
-              icon={Link2}
-              title="No evidence references linked yet"
-              description="Evidence references will link extracted requirements directly back to exact quotes inside your saved source conversations once extraction is added."
-            />
+            <>
+              {allEvidence.length === 0 ? (
+                <EmptyState
+                  icon={Link2}
+                  title="No evidence references linked yet"
+                  description="Evidence references appear here after AI extraction verifies quotations against your saved source text."
+                />
+              ) : (
+                <div className="space-y-3">
+                  {allEvidence.map((ev) => (
+                    <div
+                      key={ev.id}
+                      className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-card"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <div className="flex items-center gap-2">
+                          <span className="rounded bg-navy-900 px-2 py-0.5 font-mono font-bold text-white">
+                            {ev.requirementCode}
+                          </span>
+                          <span className="font-semibold text-navy-900">
+                            {ev.requirementTitle}
+                          </span>
+                        </div>
+                        <span
+                          className={`inline-flex items-center gap-1 font-semibold ${
+                            ev.is_verified ? "text-emerald-700" : "text-amber-700"
+                          }`}
+                        >
+                          {ev.is_verified ? "Verified in source" : "Unverified"}
+                        </span>
+                      </div>
+                      <blockquote className="mt-2 border-l-2 border-brand-500 pl-3 text-sm italic text-slate-700">
+                        "{ev.excerpt}"
+                      </blockquote>
+                      {(ev.speaker || ev.timestamp_label) && (
+                        <p className="mt-1.5 text-xs text-slate-500">
+                          {ev.speaker || "Unknown speaker"}
+                          {ev.timestamp_label ? ` · ${ev.timestamp_label}` : ""}
+                        </p>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </>
           )}
 
           {activeTab === "approvals" && (
             <EmptyState
               icon={CheckSquare}
-              title="No approval records yet"
-              description="The SQLite approvals table is configured and ready for reviewer sign-offs once structured briefs are generated."
+              title="Human review required"
+              description="AI-extracted requirements are never auto-approved. Individual requirement approval actions are part of the next milestone."
             />
           )}
         </div>

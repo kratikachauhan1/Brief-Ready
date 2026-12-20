@@ -16,7 +16,7 @@ def _parse_origins(raw: str) -> List[str]:
 @dataclass(frozen=True)
 class Settings:
     app_name: str = field(default_factory=lambda: os.getenv("APP_NAME", "BriefReady API"))
-    app_version: str = "0.1.0"
+    app_version: str = "0.2.0"
     app_env: str = field(default_factory=lambda: os.getenv("APP_ENV", "development"))
     database_url: str = field(
         default_factory=lambda: os.getenv(
@@ -30,6 +30,25 @@ class Settings:
                 "http://localhost:5173,http://127.0.0.1:5173",
             )
         )
+    )
+    frontend_url: str = field(
+        default_factory=lambda: os.getenv("FRONTEND_URL", "http://127.0.0.1:5173").rstrip("/")
+    )
+    gemini_api_key: str = field(default_factory=lambda: os.getenv("GEMINI_API_KEY", "").strip())
+    gemini_model: str = field(
+        default_factory=lambda: os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip()
+    )
+    google_client_id: str = field(
+        default_factory=lambda: os.getenv("GOOGLE_CLIENT_ID", "").strip()
+    )
+    google_client_secret: str = field(
+        default_factory=lambda: os.getenv("GOOGLE_CLIENT_SECRET", "").strip()
+    )
+    google_redirect_uri: str = field(
+        default_factory=lambda: os.getenv(
+            "GOOGLE_REDIRECT_URI",
+            "http://127.0.0.1:8000/api/integrations/google-meet/callback",
+        ).strip()
     )
 
 

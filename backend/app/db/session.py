@@ -1,6 +1,6 @@
 from collections.abc import Generator
 
-from sqlalchemy import create_engine, event
+from sqlalchemy import create_engine, event, inspect, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -33,12 +33,44 @@ SessionLocal = sessionmaker(
 )
 
 
+def _ensure_sqlite_columns() -> None:
+    """Add new columns to existing SQLite tables without dropping user data."""
+    if not is_sqlite:
+        return
+
+    migrations = {
+        "requirements": {
+            "source_id": "INTEGER REFERENCES sources(id) ON DELETE SET NULL",
+            "confidence_score": "FLOAT",
+            "explanation": "TEXT",
+            "actor_type": "VARCHAR(50) NOT NULL DEFAULT 'client_request'",
+            "polarity": "VARCHAR(50) NOT NULL DEFAULT 'requirement'",
+            "approval_status": "VARCHAR(40) NOT NULL DEFAULT 'pending'",
+        },
+        "evidence_references": {
+            "is_verified": "BOOLEAN NOT NULL DEFAULT 0",
+        },
+    }
+
+    inspector = inspect(engine)
+    with engine.begin() as conn:
+        for table_name, columns in migrations.items():
+            if not inspector.has_table(table_name):
+                continue
+            existing = {col["name"] for col in inspector.get_columns(table_name)}
+            for col_name, col_ddl in columns.items():
+                if col_name not in existing:
+                    conn.execute(
+                        text(f"ALTER TABLE {table_name} ADD COLUMN {col_name} {col_ddl}")
+                    )
+
+
 def init_db() -> None:
-    """Create database tables if they do not exist yet."""
-    # Import models so SQLAlchemy registers every table on Base.metadata.
+    """Create database tables and apply lightweight column migrations."""
     from app import models  # noqa: F401
 
     Base.metadata.create_all(bind=engine)
+    _ensure_sqlite_columns()
 
 
 def get_db() -> Generator[Session, None, None]:

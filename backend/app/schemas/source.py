@@ -4,6 +4,7 @@ from typing import Optional
 from pydantic import BaseModel, Field
 
 from app.schemas.common import ORMModel
+from app.schemas.extraction import AnalysisResultSummary
 
 
 class SourceCreate(BaseModel):
@@ -16,6 +17,10 @@ class SourceCreate(BaseModel):
     participants: Optional[str] = Field(default=None, max_length=500)
     raw_content: str = Field(..., min_length=1, description="Full pasted client conversation or notes")
     external_ref: Optional[str] = Field(default=None, max_length=500)
+    analyze: bool = Field(
+        default=True,
+        description="Run AI requirement extraction automatically after saving the source",
+    )
 
 
 class SourceResponse(ORMModel):
@@ -27,3 +32,4 @@ class SourceResponse(ORMModel):
     raw_content: str
     external_ref: Optional[str]
     created_at: datetime
+    analysis: Optional[AnalysisResultSummary] = None

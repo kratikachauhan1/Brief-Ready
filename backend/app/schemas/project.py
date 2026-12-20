@@ -5,6 +5,7 @@ from pydantic import BaseModel, Field
 
 from app.schemas.approval import ApprovalResponse
 from app.schemas.common import ORMModel
+from app.schemas.extraction import AnalysisResultSummary
 from app.schemas.requirement import RequirementResponse
 from app.schemas.source import SourceResponse
 
@@ -20,6 +21,10 @@ class ProjectCreate(BaseModel):
     conversation_title: Optional[str] = Field(default=None, max_length=200)
     source_type: str = Field(default="manual_conversation", max_length=50)
     participants: Optional[str] = Field(default=None, max_length=500)
+    analyze_initial: bool = Field(
+        default=True,
+        description="Run AI extraction on initial_conversation when provided",
+    )
 
 
 class ProjectUpdate(BaseModel):
@@ -55,3 +60,4 @@ class ProjectDetail(ORMModel):
     sources: List[SourceResponse] = []
     requirements: List[RequirementResponse] = []
     approvals: List[ApprovalResponse] = []
+    latest_analysis: Optional[AnalysisResultSummary] = None

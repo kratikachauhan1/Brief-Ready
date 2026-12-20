@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 
 from app.db.session import get_db
 from app.schemas.common import MessageResponse
+from app.schemas.extraction import AnalysisResultSummary
 from app.schemas.project import (
     ProjectCreate,
     ProjectDetail,
@@ -12,7 +13,7 @@ from app.schemas.project import (
     ProjectUpdate,
 )
 from app.schemas.source import SourceCreate, SourceResponse
-from app.services import project_service
+from app.services import ai_extraction, project_service
 
 router = APIRouter(prefix="/projects", tags=["projects"])
 
@@ -32,13 +33,13 @@ def create_project(
     payload: ProjectCreate,
     db: Session = Depends(get_db),
 ) -> ProjectDetail:
-    """Create a project and optionally save its initial client conversation."""
-    return project_service.create_project(db, payload)  # type: ignore[return-value]
+    """Create a project, optionally save its initial conversation, and run AI extraction."""
+    return project_service.create_project(db, payload)
 
 
 @router.get("/{project_id}", response_model=ProjectDetail)
 def get_project(project_id: int, db: Session = Depends(get_db)) -> ProjectDetail:
-    """Fetch full details for a single project, including sources and records."""
+    """Fetch full details for a single project, including sources and extracted requirements."""
     project = project_service.get_project_detail(db, project_id)
     if not project:
         raise HTTPException(
@@ -101,11 +102,31 @@ def save_source(
     payload: SourceCreate,
     db: Session = Depends(get_db),
 ) -> SourceResponse:
-    """Save a manual client conversation or meeting note to a project."""
-    source = project_service.add_source_to_project(db, project_id, payload)
-    if source is None:
+    """Save a manual client conversation to a project and run AI extraction."""
+    result = project_service.add_source_to_project(db, project_id, payload)
+    if result is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Project {project_id} not found.",
         )
-    return source  # type: ignore[return-value]
+    source_response, _ = result
+    return source_response
+
+
+@router.post(
+    "/{project_id}/sources/{source_id}/analyze",
+    response_model=AnalysisResultSummary,
+)
+def analyze_project_source(
+    project_id: int,
+    source_id: int,
+    db: Session = Depends(get_db),
+) -> AnalysisResultSummary:
+    """Trigger (or re-run) Gemini requirement extraction for an existing source."""
+    try:
+        return ai_extraction.analyze_source(db, project_id=project_id, source_id=source_id)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(exc),
+        ) from exc
