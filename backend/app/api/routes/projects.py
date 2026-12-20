@@ -22,10 +22,20 @@ router = APIRouter(prefix="/projects", tags=["projects"])
 def list_projects(
     search: Optional[str] = Query(default=None, description="Filter by name, type, or description"),
     project_type: Optional[str] = Query(default=None, description="Filter by exact project type"),
+    client_id: Optional[int] = Query(default=None, description="Filter by client ID"),
+    project_status: Optional[str] = Query(default=None, alias="status", description="Filter by status"),
+    priority: Optional[str] = Query(default=None, description="Filter by priority"),
     db: Session = Depends(get_db),
 ) -> List[ProjectSummary]:
     """List saved projects with real aggregate counts."""
-    return project_service.list_projects(db, search=search, project_type=project_type)
+    return project_service.list_projects(
+        db,
+        search=search,
+        project_type=project_type,
+        client_id=client_id,
+        status=project_status,
+        priority=priority,
+    )
 
 
 @router.post("", response_model=ProjectDetail, status_code=status.HTTP_201_CREATED)
@@ -34,7 +44,10 @@ def create_project(
     db: Session = Depends(get_db),
 ) -> ProjectDetail:
     """Create a project, optionally save its initial conversation, and run AI extraction."""
-    return project_service.create_project(db, payload)
+    try:
+        return project_service.create_project(db, payload)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
 
 
 @router.get("/{project_id}", response_model=ProjectDetail)
@@ -46,7 +59,7 @@ def get_project(project_id: int, db: Session = Depends(get_db)) -> ProjectDetail
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Project {project_id} not found.",
         )
-    return project  # type: ignore[return-value]
+    return project
 
 
 @router.patch("/{project_id}", response_model=ProjectDetail)
@@ -56,13 +69,16 @@ def update_project(
     db: Session = Depends(get_db),
 ) -> ProjectDetail:
     """Update editable metadata on an existing project."""
-    project = project_service.update_project(db, project_id, payload)
+    try:
+        project = project_service.update_project(db, project_id, payload)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     if not project:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Project {project_id} not found.",
         )
-    return project  # type: ignore[return-value]
+    return project
 
 
 @router.delete("/{project_id}", response_model=MessageResponse)
@@ -103,7 +119,13 @@ def save_source(
     db: Session = Depends(get_db),
 ) -> SourceResponse:
     """Save a manual client conversation to a project and run AI extraction."""
-    result = project_service.add_source_to_project(db, project_id, payload)
+    try:
+        result = project_service.add_source_to_project(db, project_id, payload)
+    except FileExistsError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=str(exc),
+        ) from exc
     if result is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,

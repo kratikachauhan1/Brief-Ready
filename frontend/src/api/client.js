@@ -36,11 +36,56 @@ async function request(path, options = {}) {
 export const api = {
   getHealth: () => request("/health"),
   getDashboardStats: () => request("/dashboard/stats"),
+
+  // Workspace
+  getWorkspace: () => request("/workspace"),
+  updateWorkspace: (payload) =>
+    request("/workspace", {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+
+  // Clients
+  listClients: (search = "") => {
+    const qs = search ? `?search=${encodeURIComponent(search)}` : "";
+    return request(`/clients${qs}`);
+  },
+  getClient: (id) => request(`/clients/${id}`),
+  createClient: (payload) =>
+    request("/clients", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  updateClient: (id, payload) =>
+    request(`/clients/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+  deleteClient: (id) =>
+    request(`/clients/${id}`, {
+      method: "DELETE",
+    }),
+  createClientLink: (clientId, payload) =>
+    request(`/clients/${clientId}/links`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  // Projects
   listProjects: (params = {}) => {
     const query = new URLSearchParams();
     if (params.search) query.set("search", params.search);
     if (params.projectType && params.projectType !== "all") {
       query.set("project_type", params.projectType);
+    }
+    if (params.clientId && params.clientId !== "all") {
+      query.set("client_id", params.clientId);
+    }
+    if (params.status && params.status !== "all") {
+      query.set("status", params.status);
+    }
+    if (params.priority && params.priority !== "all") {
+      query.set("priority", params.priority);
     }
     const qs = query.toString();
     return request(`/projects${qs ? `?${qs}` : ""}`);
@@ -60,6 +105,8 @@ export const api = {
     request(`/projects/${id}`, {
       method: "DELETE",
     }),
+
+  // Sources & AI Extraction
   listSources: (projectId) => request(`/projects/${projectId}/sources`),
   saveSource: (projectId, payload) =>
     request(`/projects/${projectId}/sources`, {
@@ -70,6 +117,120 @@ export const api = {
     request(`/projects/${projectId}/sources/${sourceId}/analyze`, {
       method: "POST",
     }),
+
+  // Milestones
+  listMilestones: (projectId) => request(`/projects/${projectId}/milestones`),
+  createMilestone: (projectId, payload) =>
+    request(`/projects/${projectId}/milestones`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  updateMilestone: (projectId, milestoneId, payload) =>
+    request(`/projects/${projectId}/milestones/${milestoneId}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+  deleteMilestone: (projectId, milestoneId) =>
+    request(`/projects/${projectId}/milestones/${milestoneId}`, {
+      method: "DELETE",
+    }),
+
+  // Tasks (workspace & project-level)
+  listTasks: (params = {}) => {
+    const query = new URLSearchParams();
+    if (params.projectId && params.projectId !== "all") {
+      query.set("project_id", params.projectId);
+    }
+    if (params.status && params.status !== "all") {
+      query.set("status", params.status);
+    }
+    if (params.priority && params.priority !== "all") {
+      query.set("priority", params.priority);
+    }
+    if (params.overdue) query.set("overdue", "true");
+    if (params.search) query.set("search", params.search);
+    const qs = query.toString();
+    return request(`/tasks${qs ? `?${qs}` : ""}`);
+  },
+  createTask: (payload) =>
+    request("/tasks", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  updateTask: (taskId, payload) =>
+    request(`/tasks/${taskId}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+  deleteTask: (taskId) =>
+    request(`/tasks/${taskId}`, {
+      method: "DELETE",
+    }),
+  listProjectTasks: (projectId) => request(`/projects/${projectId}/tasks`),
+  createProjectTask: (projectId, payload) =>
+    request(`/projects/${projectId}/tasks`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  updateProjectTask: (projectId, taskId, payload) =>
+    request(`/projects/${projectId}/tasks/${taskId}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+  deleteProjectTask: (projectId, taskId) =>
+    request(`/projects/${projectId}/tasks/${taskId}`, {
+      method: "DELETE",
+    }),
+
+  // Client Feedback
+  listFeedback: (projectId) => request(`/projects/${projectId}/feedback`),
+  createFeedback: (projectId, payload) =>
+    request(`/projects/${projectId}/feedback`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  updateFeedback: (projectId, feedbackId, payload) =>
+    request(`/projects/${projectId}/feedback/${feedbackId}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+  deleteFeedback: (projectId, feedbackId) =>
+    request(`/projects/${projectId}/feedback/${feedbackId}`, {
+      method: "DELETE",
+    }),
+
+  // Decisions & Commitments
+  listCommitments: (projectId) => request(`/projects/${projectId}/commitments`),
+  createCommitment: (projectId, payload) =>
+    request(`/projects/${projectId}/commitments`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  updateCommitment: (projectId, commitmentId, payload) =>
+    request(`/projects/${projectId}/commitments/${commitmentId}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+  deleteCommitment: (projectId, commitmentId) =>
+    request(`/projects/${projectId}/commitments/${commitmentId}`, {
+      method: "DELETE",
+    }),
+
+  // Documents & Links
+  listProjectLinks: (projectId) => request(`/projects/${projectId}/links`),
+  createProjectLink: (projectId, payload) =>
+    request(`/projects/${projectId}/links`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  deleteLink: (linkId) =>
+    request(`/links/${linkId}`, {
+      method: "DELETE",
+    }),
+
+  // Activity History
+  listProjectActivity: (projectId, limit = 100) =>
+    request(`/projects/${projectId}/activity?limit=${limit}`),
 
   // Requirement Review
   updateRequirement: (projectId, requirementId, payload) =>
@@ -145,5 +306,44 @@ export const api = {
     request("/integrations/google-meet/import", {
       method: "POST",
       body: JSON.stringify(payload),
+    }),
+
+  // Manual Transcript Import (.txt, .docx, .vtt) & Approval Queue
+  listTranscripts: (params = {}) => {
+    const query = new URLSearchParams();
+    if (params.projectId) query.set("project_id", params.projectId);
+    if (params.clientId) query.set("client_id", params.clientId);
+    const qs = query.toString();
+    return request(`/transcripts${qs ? `?${qs}` : ""}`);
+  },
+  getTranscript: (sourceId) => request(`/transcripts/${sourceId}`),
+  importTranscriptFile: async (formData) => {
+    const response = await fetch(`${API_BASE_URL}/transcripts/import`, {
+      method: "POST",
+      body: formData,
+    });
+    if (!response.ok) {
+      let message = `Upload failed (${response.status})`;
+      try {
+        const errData = await response.json();
+        if (typeof errData.detail === "string") message = errData.detail;
+      } catch {
+        // ignore non-JSON body
+      }
+      const err = new Error(message);
+      err.status = response.status;
+      throw err;
+    }
+    return response.json();
+  },
+  extractTranscript: (sourceId) =>
+    request(`/transcripts/${sourceId}/extract`, { method: "POST" }),
+  approveSuggestion: (suggestionId) =>
+    request(`/transcripts/suggestions/${suggestionId}/approve`, {
+      method: "POST",
+    }),
+  dismissSuggestion: (suggestionId) =>
+    request(`/transcripts/suggestions/${suggestionId}/dismiss`, {
+      method: "POST",
     }),
 };
