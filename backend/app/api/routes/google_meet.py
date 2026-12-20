@@ -9,6 +9,7 @@ from app.db.session import get_db
 from app.schemas.common import MessageResponse
 from app.schemas.google_meet import (
     GoogleAuthUrlResponse,
+    GoogleCalendarMeetListResponse,
     GoogleMeetImportRequest,
     GoogleMeetImportResponse,
     GoogleMeetListResponse,
@@ -76,6 +77,25 @@ def list_google_meetings(db: Session = Depends(get_db)) -> GoogleMeetListRespons
     """List completed Google Meet conference records and their real transcript availability."""
     try:
         return google_meet_service.list_completed_meetings(db)
+    except PermissionError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail=str(exc),
+        ) from exc
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=str(exc),
+        ) from exc
+
+
+@router.get("/calendar-events", response_model=GoogleCalendarMeetListResponse)
+def list_calendar_meet_events(
+    db: Session = Depends(get_db),
+) -> GoogleCalendarMeetListResponse:
+    """List accessible Google Calendar events that contain Google Meet links."""
+    try:
+        return google_meet_service.list_calendar_meet_events(db)
     except PermissionError as exc:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,

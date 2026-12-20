@@ -139,6 +139,8 @@ export const api = {
       method: "POST",
     }),
   listGoogleMeetings: () => request("/integrations/google-meet/meetings"),
+  listGoogleCalendarEvents: () =>
+    request("/integrations/google-meet/calendar-events"),
   importGoogleMeeting: (payload) =>
     request("/integrations/google-meet/import", {
       method: "POST",

@@ -34,8 +34,8 @@ const PAGE_META = [
   },
   {
     match: (path) => path === "/integrations/google-meet",
-    title: "Google Meet Integration",
-    subtitle: "Planned automated transcript sync",
+    title: "Google Meet & Calendar Integration",
+    subtitle: "Connect Google Workspace to view Meet events and import transcripts",
   },
   {
     match: (path) => path === "/history",

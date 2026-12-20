@@ -12,6 +12,8 @@ from app.db.base import utc_now
 from app.models.oauth_token import GoogleOAuthToken
 from app.models.project import Project
 from app.schemas.google_meet import (
+    GoogleCalendarMeetEvent,
+    GoogleCalendarMeetListResponse,
     GoogleMeetImportResponse,
     GoogleMeetListResponse,
     GoogleMeetRecord,
@@ -24,9 +26,11 @@ GOOGLE_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
 GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token"
 GOOGLE_USERINFO_URL = "https://www.googleapis.com/oauth2/v2/userinfo"
 GOOGLE_REVOKE_URL = "https://oauth2.googleapis.com/revoke"
+GOOGLE_CALENDAR_EVENTS_URL = "https://www.googleapis.com/calendar/v3/calendars/primary/events"
 MEET_API_BASE = "https://meet.googleapis.com/v2"
 
 GOOGLE_MEET_SCOPES = [
+    "https://www.googleapis.com/auth/calendar.readonly",
     "https://www.googleapis.com/auth/meetings.space.readonly",
     "https://www.googleapis.com/auth/userinfo.email",
     "https://www.googleapis.com/auth/userinfo.profile",
@@ -351,6 +355,101 @@ def list_completed_meetings(
 
         return GoogleMeetListResponse(
             meetings=meetings,
+            account_email=token_record.account_email,
+        )
+    finally:
+        if own_client:
+            client.close()
+
+
+def _extract_meet_link_and_code(event: dict) -> Tuple[Optional[str], Optional[str]]:
+    meet_link = event.get("hangoutLink")
+    if not meet_link:
+        conf_data = event.get("conferenceData") or {}
+        for ep in conf_data.get("entryPoints") or []:
+            uri = ep.get("uri") or ""
+            if "meet.google.com" in uri:
+                meet_link = uri
+                break
+    if not meet_link:
+        return None, None
+
+    code_part = meet_link.rstrip("/").split("/")[-1].split("?")[0]
+    meeting_code = code_part if "-" in code_part else None
+    return meet_link, meeting_code
+
+
+def list_calendar_meet_events(
+    db: Session,
+    http_client: Optional[httpx.Client] = None,
+) -> GoogleCalendarMeetListResponse:
+    """Fetch accessible Google Calendar events and extract those with Google Meet links."""
+    access_token, token_record = _ensure_valid_access_token(db, http_client=http_client)
+    headers = {"Authorization": f"Bearer {access_token}"}
+
+    now = utc_now()
+    time_min = (now - timedelta(days=60)).isoformat().replace("+00:00", "Z")
+    time_max = (now + timedelta(days=30)).isoformat().replace("+00:00", "Z")
+
+    own_client = http_client is None
+    client = http_client or httpx.Client(timeout=30.0)
+    try:
+        resp = client.get(
+            GOOGLE_CALENDAR_EVENTS_URL,
+            params={
+                "singleEvents": "true",
+                "orderBy": "startTime",
+                "maxResults": 50,
+                "timeMin": time_min,
+                "timeMax": time_max,
+            },
+            headers=headers,
+        )
+        if resp.status_code == 401:
+            raise PermissionError("Google OAuth session expired. Please reconnect.")
+        if resp.status_code == 403:
+            raise PermissionError(
+                "Google Calendar permission is missing or API is disabled. Please reconnect your Google account."
+            )
+        if resp.status_code >= 400:
+            raise RuntimeError(
+                f"Google Calendar API error ({resp.status_code}): {resp.text[:300]}"
+            )
+
+        items = resp.json().get("items") or []
+        events: List[GoogleCalendarMeetEvent] = []
+        for item in items:
+            meet_link, meeting_code = _extract_meet_link_and_code(item)
+            if not meet_link:
+                continue
+
+            start_obj = item.get("start") or {}
+            end_obj = item.get("end") or {}
+            start_raw = start_obj.get("dateTime") or start_obj.get("date")
+            end_raw = end_obj.get("dateTime") or end_obj.get("date")
+
+            attendees = [
+                a.get("displayName") or a.get("email")
+                for a in (item.get("attendees") or [])
+                if a.get("displayName") or a.get("email")
+            ]
+
+            events.append(
+                GoogleCalendarMeetEvent(
+                    event_id=item.get("id", ""),
+                    summary=item.get("summary") or "Untitled Meeting",
+                    start_time=_parse_iso_dt(start_raw),
+                    end_time=_parse_iso_dt(end_raw),
+                    meet_link=meet_link,
+                    meeting_code=meeting_code,
+                    organizer_email=(item.get("organizer") or {}).get("email"),
+                    attendees=attendees,
+                    status=item.get("status"),
+                )
+            )
+
+        return GoogleCalendarMeetListResponse(
+            events=events,
             account_email=token_record.account_email,
         )
     finally:

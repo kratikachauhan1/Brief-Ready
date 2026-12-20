@@ -37,6 +37,23 @@ class GoogleMeetListResponse(BaseModel):
     account_email: Optional[str] = None
 
 
+class GoogleCalendarMeetEvent(BaseModel):
+    event_id: str
+    summary: str
+    start_time: Optional[datetime] = None
+    end_time: Optional[datetime] = None
+    meet_link: str
+    meeting_code: Optional[str] = None
+    organizer_email: Optional[str] = None
+    attendees: List[str] = Field(default_factory=list)
+    status: Optional[str] = None
+
+
+class GoogleCalendarMeetListResponse(BaseModel):
+    events: List[GoogleCalendarMeetEvent] = Field(default_factory=list)
+    account_email: Optional[str] = None
+
+
 class GoogleMeetImportRequest(BaseModel):
     project_id: int = Field(..., ge=1)
     conference_record_name: str = Field(..., min_length=1)
