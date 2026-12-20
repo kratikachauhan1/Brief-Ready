@@ -308,6 +308,40 @@ export const api = {
       body: JSON.stringify(payload),
     }),
 
+  // Scheduled Meetings (Phase A: Google Calendar Meet link generation)
+  listMeetings: (params = {}) => {
+    const query = new URLSearchParams();
+    if (params.projectId && params.projectId !== "all") {
+      query.set("project_id", params.projectId);
+    }
+    if (params.clientId && params.clientId !== "all") {
+      query.set("client_id", params.clientId);
+    }
+    if (params.status && params.status !== "all") {
+      query.set("status", params.status);
+    }
+    const qs = query.toString();
+    return request(`/meetings${qs ? `?${qs}` : ""}`);
+  },
+  scheduleMeeting: (payload) =>
+    request("/meetings", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  refreshMeetingLink: (meetingId) =>
+    request(`/meetings/${meetingId}/refresh-link`, {
+      method: "POST",
+    }),
+  updateMeeting: (meetingId, payload) =>
+    request(`/meetings/${meetingId}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+  deleteMeeting: (meetingId) =>
+    request(`/meetings/${meetingId}`, {
+      method: "DELETE",
+    }),
+
   // Manual Transcript Import (.txt, .docx, .vtt) & Approval Queue
   listTranscripts: (params = {}) => {
     const query = new URLSearchParams();

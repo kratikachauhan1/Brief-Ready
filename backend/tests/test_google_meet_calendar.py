@@ -77,7 +77,7 @@ def test_full_oauth_callback_token_refresh_calendar_and_disconnect(meet_env, mon
     assert qs["redirect_uri"] == [
         "http://127.0.0.1:8000/api/integrations/google-meet/callback"
     ]
-    assert "https://www.googleapis.com/auth/calendar.readonly" in qs["scope"][0]
+    assert "https://www.googleapis.com/auth/calendar.events" in qs["scope"][0]
     assert "https://www.googleapis.com/auth/meetings.space.readonly" in qs["scope"][0]
     state = qs["state"][0]
 

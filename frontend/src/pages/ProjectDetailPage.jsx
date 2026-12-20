@@ -5,6 +5,7 @@ import {
   ArrowLeft,
   Building2,
   Calendar,
+  CalendarClock,
   CheckSquare,
   FileText,
   Flag,
@@ -22,6 +23,7 @@ import {
   Users,
 } from "lucide-react";
 import { api } from "../api/client";
+import ScheduleMeetingModal from "../components/meetings/ScheduleMeetingModal";
 import ActivityTimeline from "../components/pm/ActivityTimeline";
 import CommitmentsPanel from "../components/pm/CommitmentsPanel";
 import FeedbackPanel from "../components/pm/FeedbackPanel";
@@ -62,6 +64,8 @@ export default function ProjectDetailPage() {
   const [activeTab, setActiveTab] = useState("overview");
   const [reqSubTab, setReqSubTab] = useState("sources");
   const [showAddForm, setShowAddForm] = useState(false);
+  const [scheduleOpen, setScheduleOpen] = useState(false);
+  const [googleStatus, setGoogleStatus] = useState(null);
   const [editingMeta, setEditingMeta] = useState(false);
   const [metaForm, setMetaForm] = useState({});
   const [savingMeta, setSavingMeta] = useState(false);
@@ -104,6 +108,7 @@ export default function ProjectDetailPage() {
       setCommitments(cmData || []);
       setLinks(linksData || []);
       setActivity(actData || []);
+      api.getGoogleMeetStatus().then(setGoogleStatus).catch(() => {});
       setMetaForm({
         name: projData.name || "",
         client_id: projData.client_id ? String(projData.client_id) : "",
@@ -357,20 +362,46 @@ export default function ProjectDetailPage() {
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => {
-              setActiveTab("requirements");
-              setReqSubTab("sources");
-              setShowAddForm((prev) => !prev);
-            }}
-            className="btn-primary shrink-0"
-          >
-            <Plus className="h-4 w-4" />
-            Add Conversation
-          </button>
+          <div className="flex shrink-0 flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => setScheduleOpen(true)}
+              className="btn-secondary"
+            >
+              <CalendarClock className="h-4 w-4 text-brand-600" />
+              Schedule Meeting
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab("requirements");
+                setReqSubTab("sources");
+                setShowAddForm((prev) => !prev);
+              }}
+              className="btn-primary"
+            >
+              <Plus className="h-4 w-4" />
+              Add Conversation
+            </button>
+          </div>
         </div>
       </div>
+
+      <ScheduleMeetingModal
+        open={scheduleOpen}
+        onClose={() => setScheduleOpen(false)}
+        defaultClientId={project.client_id || ""}
+        defaultProjectId={project.id}
+        googleStatus={googleStatus}
+        onScheduled={(m) => {
+          setBanner(
+            m.meet_link
+              ? `Scheduled "${m.title}" with Google Meet link ready.`
+              : `Scheduled "${m.title}".`
+          );
+          loadWorkspace();
+        }}
+      />
 
       {/* Main Project Workspace Tabs */}
       <div className="surface-card overflow-hidden">

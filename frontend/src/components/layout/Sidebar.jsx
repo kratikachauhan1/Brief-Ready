@@ -1,5 +1,6 @@
 import { NavLink } from "react-router-dom";
 import {
+  CalendarClock,
   CheckSquare,
   FileText,
   FolderKanban,
@@ -16,6 +17,7 @@ const NAV_ITEMS = [
   { to: "/clients", label: "Clients", icon: Users },
   { to: "/projects", label: "Projects", icon: FolderKanban },
   { to: "/tasks", label: "Tasks", icon: CheckSquare },
+  { to: "/meetings", label: "Meetings", icon: CalendarClock },
   { to: "/conversations/new", label: "Conversation Input", icon: MessageSquareText },
   { to: "/integrations/google-meet", label: "Google Meet", icon: Video },
   { to: "/settings", label: "Settings", icon: Settings },

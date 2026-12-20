@@ -2,6 +2,7 @@ from app.models.approval import Approval
 from app.models.brief import ProjectBrief
 from app.models.client import Client
 from app.models.evidence import EvidenceReference
+from app.models.meeting import Meeting
 from app.models.oauth_token import GoogleOAuthToken
 from app.models.project import Project
 from app.models.project_management import (
@@ -26,6 +27,7 @@ __all__ = [
     "Client",
     "Project",
     "Source",
+    "Meeting",
     "TranscriptSuggestion",
     "Requirement",
     "RequirementHistory",

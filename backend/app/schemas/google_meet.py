@@ -10,6 +10,9 @@ from app.schemas.source import SourceResponse
 class GoogleMeetStatusResponse(BaseModel):
     configured: bool
     connected: bool
+    calendar_write_enabled: bool = False
+    needs_reconnect: bool = False
+    missing_scopes: List[str] = Field(default_factory=list)
     account_email: Optional[str] = None
     account_name: Optional[str] = None
     missing_env_vars: List[str] = Field(default_factory=list)
