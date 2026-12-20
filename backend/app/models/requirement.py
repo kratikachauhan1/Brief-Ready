@@ -10,6 +10,8 @@ if TYPE_CHECKING:
     from app.models.approval import Approval
     from app.models.evidence import EvidenceReference
     from app.models.project import Project
+    from app.models.question import ClientQuestion
+    from app.models.requirement_history import RequirementHistory
 
 
 class Requirement(Base):
@@ -58,6 +60,10 @@ class Requirement(Base):
         nullable=False,
         default="requirement",
     )
+    checklist_field: Mapped[Optional[str]] = mapped_column(String(120), nullable=True)
+    previous_statement: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    conflict_resolution_note: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    conflict_resolved: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     approval_status: Mapped[str] = mapped_column(
         String(40),
         nullable=False,
@@ -83,6 +89,15 @@ class Requirement(Base):
         cascade="all, delete-orphan",
     )
     approvals: Mapped[List["Approval"]] = relationship(
+        back_populates="requirement",
+        cascade="all, delete-orphan",
+    )
+    history_entries: Mapped[List["RequirementHistory"]] = relationship(
+        back_populates="requirement",
+        cascade="all, delete-orphan",
+        order_by="desc(RequirementHistory.created_at)",
+    )
+    questions: Mapped[List["ClientQuestion"]] = relationship(
         back_populates="requirement",
         cascade="all, delete-orphan",
     )

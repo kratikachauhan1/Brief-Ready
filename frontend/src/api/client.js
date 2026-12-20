@@ -70,6 +70,68 @@ export const api = {
     request(`/projects/${projectId}/sources/${sourceId}/analyze`, {
       method: "POST",
     }),
+
+  // Requirement Review
+  updateRequirement: (projectId, requirementId, payload) =>
+    request(`/projects/${projectId}/requirements/${requirementId}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+  resolveConflict: (projectId, requirementId, payload) =>
+    request(`/projects/${projectId}/requirements/${requirementId}/resolve-conflict`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  approveRequirement: (projectId, requirementId, payload) =>
+    request(`/projects/${projectId}/requirements/${requirementId}/approve`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  // Checklist
+  getChecklist: (projectId) => request(`/projects/${projectId}/checklist`),
+  updateChecklist: (projectId, items) =>
+    request(`/projects/${projectId}/checklist`, {
+      method: "PUT",
+      body: JSON.stringify({ items }),
+    }),
+
+  // Client Questions
+  listQuestions: (projectId) => request(`/projects/${projectId}/questions`),
+  generateQuestions: (projectId) =>
+    request(`/projects/${projectId}/questions/generate`, {
+      method: "POST",
+    }),
+  createQuestion: (projectId, payload) =>
+    request(`/projects/${projectId}/questions`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  updateQuestion: (projectId, questionId, payload) =>
+    request(`/projects/${projectId}/questions/${questionId}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+  deleteQuestion: (projectId, questionId) =>
+    request(`/projects/${projectId}/questions/${questionId}`, {
+      method: "DELETE",
+    }),
+
+  // Project Brief & PDF Export
+  getBrief: (projectId) => request(`/projects/${projectId}/brief`),
+  updateBrief: (projectId, payload) =>
+    request(`/projects/${projectId}/brief`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+  approveBrief: (projectId, payload) =>
+    request(`/projects/${projectId}/brief/approve`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  getBriefPdfUrl: (projectId) => `${API_BASE_URL}/projects/${projectId}/brief/pdf`,
+
+  // Google Meet
   getGoogleMeetStatus: () => request("/integrations/google-meet/status"),
   getGoogleMeetAuthUrl: () => request("/integrations/google-meet/auth-url"),
   disconnectGoogleMeet: () =>

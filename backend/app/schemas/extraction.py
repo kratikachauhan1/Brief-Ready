@@ -23,6 +23,11 @@ class ExtractedRequirementItem(BaseModel):
     explanation: str = Field(..., min_length=1)
     actor_type: ActorTypeLiteral = "client_request"
     polarity: PolarityLiteral = "requirement"
+    checklist_field: Optional[str] = Field(default=None, max_length=120)
+    previous_statement: Optional[str] = Field(
+        default=None,
+        description="Earlier statement superseded by a later correction or involved in a conflict",
+    )
     exact_quotation: Optional[str] = Field(
         default=None,
         description="Verbatim quotation from the source text; null or 'N/A' for MISSING checklist items",

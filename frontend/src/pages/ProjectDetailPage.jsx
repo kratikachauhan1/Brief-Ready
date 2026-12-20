@@ -1,13 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import {
-  AlertTriangle,
   ArrowLeft,
-  CheckCircle2,
   CheckSquare,
-  Clock,
-  FileSearch,
+  FileText,
+  HelpCircle,
   Link2,
+  ListChecks,
   MessageSquareText,
   Plus,
   Sparkles,
@@ -15,16 +14,15 @@ import {
   Users,
 } from "lucide-react";
 import { api } from "../api/client";
+import ChecklistPanel from "../components/projects/ChecklistPanel";
+import ClientQuestionsPanel from "../components/projects/ClientQuestionsPanel";
 import ConversationForm from "../components/projects/ConversationForm";
+import ProjectBriefPanel from "../components/projects/ProjectBriefPanel";
+import RequirementReviewPanel from "../components/projects/RequirementReviewPanel";
 import AlertBanner from "../components/ui/AlertBanner";
 import EmptyState from "../components/ui/EmptyState";
 import StatusBadge from "../components/ui/StatusBadge";
-import {
-  ACTOR_TYPE_LABELS,
-  POLARITY_LABELS,
-  REQUIREMENT_STATUS_META,
-  getSourceTypeLabel,
-} from "../constants/projectTypes";
+import { getSourceTypeLabel } from "../constants/projectTypes";
 import { formatDateTime } from "../utils/format";
 
 export default function ProjectDetailPage() {
@@ -34,7 +32,6 @@ export default function ProjectDetailPage() {
 
   const [project, setProject] = useState(null);
   const [activeTab, setActiveTab] = useState("sources");
-  const [statusFilter, setStatusFilter] = useState("ALL");
   const [showAddForm, setShowAddForm] = useState(false);
   const [loading, setLoading] = useState(true);
   const [savingSource, setSavingSource] = useState(false);
@@ -69,7 +66,7 @@ export default function ProjectDetailPage() {
       setShowAddForm(false);
       if (saved.analysis?.status === "completed") {
         setBanner(`Source saved. ${saved.analysis.message}`);
-        setActiveTab("requirements");
+        setActiveTab("review");
       } else if (saved.analysis?.status === "skipped") {
         setBanner(`Source saved. ${saved.analysis.message}`);
       } else if (saved.analysis?.status === "failed") {
@@ -91,7 +88,7 @@ export default function ProjectDetailPage() {
       const result = await api.analyzeSource(project.id, sourceId);
       if (result.status === "completed") {
         setBanner(result.message);
-        setActiveTab("requirements");
+        setActiveTab("review");
       } else if (result.status === "skipped") {
         setBanner(result.message);
       } else {
@@ -135,7 +132,7 @@ export default function ProjectDetailPage() {
   if (!project) {
     return (
       <EmptyState
-        icon={FileSearch}
+        icon={FileText}
         title="Project unavailable"
         description={error || "This project could not be loaded."}
         action={
@@ -153,40 +150,16 @@ export default function ProjectDetailPage() {
       ...ev,
       requirementCode: req.code || `REQ-${req.id}`,
       requirementTitle: req.title,
-      requirementStatus: req.status,
     }))
   );
 
-  const filteredRequirements =
-    statusFilter === "ALL"
-      ? project.requirements
-      : project.requirements.filter((req) => req.status === statusFilter);
-
   const tabs = [
-    {
-      id: "sources",
-      label: "Sources",
-      count: project.sources.length,
-      icon: MessageSquareText,
-    },
-    {
-      id: "requirements",
-      label: "Requirements",
-      count: project.requirements.length,
-      icon: FileSearch,
-    },
-    {
-      id: "evidence",
-      label: "Evidence",
-      count: allEvidence.length,
-      icon: Link2,
-    },
-    {
-      id: "approvals",
-      label: "Approvals",
-      count: project.approvals.length,
-      icon: CheckSquare,
-    },
+    { id: "sources", label: "Sources", count: project.sources.length, icon: MessageSquareText },
+    { id: "review", label: "Requirement Review", count: project.requirements.length, icon: CheckSquare },
+    { id: "checklist", label: "Checklist", icon: ListChecks },
+    { id: "questions", label: "Client Questions", count: project.questions?.length || 0, icon: HelpCircle },
+    { id: "brief", label: "Project Brief & PDF", icon: FileText },
+    { id: "evidence", label: "Evidence", count: allEvidence.length, icon: Link2 },
   ];
 
   return (
@@ -282,15 +255,17 @@ export default function ProjectDetailPage() {
               >
                 <Icon className="h-4 w-4" />
                 {label}
-                <span
-                  className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
-                    active
-                      ? "bg-brand-100 text-brand-700"
-                      : "bg-slate-100 text-slate-600"
-                  }`}
-                >
-                  {count}
-                </span>
+                {typeof count === "number" && (
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
+                      active
+                        ? "bg-brand-100 text-brand-700"
+                        : "bg-slate-100 text-slate-600"
+                    }`}
+                  >
+                    {count}
+                  </span>
+                )}
               </button>
             );
           })}
@@ -377,148 +352,37 @@ export default function ProjectDetailPage() {
             </>
           )}
 
-          {activeTab === "requirements" && (
-            <>
-              {project.requirements.length === 0 ? (
-                <EmptyState
-                  icon={FileSearch}
-                  title="No requirements extracted yet"
-                  description="Add a client conversation or click 'Run AI Extraction' on an existing source (requires GEMINI_API_KEY in backend/.env)."
-                />
-              ) : (
-                <div className="space-y-4">
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex flex-wrap gap-2">
-                      {["ALL", "STATED", "UNCLEAR", "MISSING", "CONFLICT"].map(
-                        (st) => (
-                          <button
-                            key={st}
-                            type="button"
-                            onClick={() => setStatusFilter(st)}
-                            className={`rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
-                              statusFilter === st
-                                ? "border-brand-600 bg-brand-600 text-white"
-                                : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
-                            }`}
-                          >
-                            {st}
-                          </button>
-                        )
-                      )}
-                    </div>
-                    <p className="text-xs text-slate-500">
-                      All AI-extracted items remain <strong>Pending Review</strong> until human approval.
-                    </p>
-                  </div>
+          {activeTab === "review" && (
+            <RequirementReviewPanel
+              projectId={project.id}
+              requirements={project.requirements}
+              onUpdated={loadProject}
+              onError={setError}
+            />
+          )}
 
-                  {filteredRequirements.map((req) => {
-                    const statusMeta = REQUIREMENT_STATUS_META[req.status] || {
-                      label: req.status,
-                      classes: "bg-slate-100 text-slate-700 border-slate-200",
-                    };
-                    return (
-                      <article
-                        key={req.id}
-                        className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-card"
-                      >
-                        <div className="flex flex-wrap items-start justify-between gap-2">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="rounded-lg bg-navy-900 px-2.5 py-0.5 font-mono text-xs font-bold text-white">
-                              {req.code || `REQ-${req.id}`}
-                            </span>
-                            <span
-                              className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-bold ${statusMeta.classes}`}
-                            >
-                              {statusMeta.label}
-                            </span>
-                            <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-navy-700">
-                              {ACTOR_TYPE_LABELS[req.actor_type] || req.actor_type}
-                            </span>
-                            {req.polarity !== "requirement" && (
-                              <span className="rounded-full bg-purple-50 px-2.5 py-0.5 text-xs font-semibold text-purple-700">
-                                {POLARITY_LABELS[req.polarity] || req.polarity}
-                              </span>
-                            )}
-                          </div>
+          {activeTab === "checklist" && (
+            <ChecklistPanel
+              projectId={project.id}
+              onError={setError}
+              onSaved={setBanner}
+            />
+          )}
 
-                          <div className="flex items-center gap-2 text-xs">
-                            {req.confidence_score !== null && (
-                              <span className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-0.5 font-semibold text-navy-700">
-                                Confidence: {Math.round(req.confidence_score * 100)}%
-                              </span>
-                            )}
-                            <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-0.5 font-semibold text-amber-700">
-                              <Clock className="h-3 w-3" />
-                              {req.approval_status === "approved"
-                                ? "Approved"
-                                : "Pending Review"}
-                            </span>
-                          </div>
-                        </div>
+          {activeTab === "questions" && (
+            <ClientQuestionsPanel
+              projectId={project.id}
+              onError={setError}
+              onNotice={setBanner}
+            />
+          )}
 
-                        <h3 className="mt-3 text-base font-bold text-navy-900">
-                          {req.title}
-                        </h3>
-                        <p className="mt-1 text-sm leading-relaxed text-slate-700">
-                          {req.description}
-                        </p>
-
-                        {req.explanation && (
-                          <p className="mt-2.5 text-xs leading-relaxed text-slate-500">
-                            <strong className="text-navy-700">Rationale:</strong>{" "}
-                            {req.explanation}
-                          </p>
-                        )}
-
-                        {req.evidence_references?.length > 0 && (
-                          <div className="mt-3 space-y-2">
-                            {req.evidence_references.map((ev) => (
-                              <div
-                                key={ev.id}
-                                className="rounded-xl border border-slate-200/80 bg-slate-50 p-3 text-xs"
-                              >
-                                <div className="flex flex-wrap items-center justify-between gap-2">
-                                  <div className="flex flex-wrap items-center gap-2 font-semibold text-navy-700">
-                                    {ev.speaker && <span>{ev.speaker}</span>}
-                                    {ev.timestamp_label && (
-                                      <span className="rounded bg-white px-1.5 py-0.5 font-mono text-[11px] text-slate-500 ring-1 ring-slate-200">
-                                        {ev.timestamp_label}
-                                      </span>
-                                    )}
-                                  </div>
-                                  <span
-                                    className={`inline-flex items-center gap-1 font-semibold ${
-                                      ev.is_verified
-                                        ? "text-emerald-700"
-                                        : "text-amber-700"
-                                    }`}
-                                  >
-                                    {ev.is_verified ? (
-                                      <>
-                                        <CheckCircle2 className="h-3.5 w-3.5" />
-                                        Verified quote
-                                      </>
-                                    ) : (
-                                      <>
-                                        <AlertTriangle className="h-3.5 w-3.5" />
-                                        Unverified quote
-                                      </>
-                                    )}
-                                  </span>
-                                </div>
-                                <blockquote className="mt-1.5 border-l-2 border-brand-400 pl-3 italic text-slate-700">
-                                  "{ev.excerpt}"
-                                </blockquote>
-                              </div>
-                            ))}
-                          </div>
-                        )}
-                      </article>
-                    );
-                  })}
-                </div>
-              )}
-            </>
+          {activeTab === "brief" && (
+            <ProjectBriefPanel
+              projectId={project.id}
+              onError={setError}
+              onNotice={setBanner}
+            />
           )}
 
           {activeTab === "evidence" && (
@@ -567,14 +431,6 @@ export default function ProjectDetailPage() {
                 </div>
               )}
             </>
-          )}
-
-          {activeTab === "approvals" && (
-            <EmptyState
-              icon={CheckSquare}
-              title="Human review required"
-              description="AI-extracted requirements are never auto-approved. Individual requirement approval actions are part of the next milestone."
-            />
           )}
         </div>
       </div>

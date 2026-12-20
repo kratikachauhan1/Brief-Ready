@@ -39,12 +39,19 @@ def _ensure_sqlite_columns() -> None:
         return
 
     migrations = {
+        "projects": {
+            "checklist_json": "TEXT",
+        },
         "requirements": {
             "source_id": "INTEGER REFERENCES sources(id) ON DELETE SET NULL",
             "confidence_score": "FLOAT",
             "explanation": "TEXT",
             "actor_type": "VARCHAR(50) NOT NULL DEFAULT 'client_request'",
             "polarity": "VARCHAR(50) NOT NULL DEFAULT 'requirement'",
+            "checklist_field": "VARCHAR(120)",
+            "previous_statement": "TEXT",
+            "conflict_resolution_note": "TEXT",
+            "conflict_resolved": "BOOLEAN NOT NULL DEFAULT 0",
             "approval_status": "VARCHAR(40) NOT NULL DEFAULT 'pending'",
         },
         "evidence_references": {

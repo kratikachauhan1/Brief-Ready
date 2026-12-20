@@ -8,6 +8,8 @@ from app.db.base import Base, utc_now
 
 if TYPE_CHECKING:
     from app.models.approval import Approval
+    from app.models.brief import ProjectBrief
+    from app.models.question import ClientQuestion
     from app.models.requirement import Requirement
     from app.models.source import Source
 
@@ -19,6 +21,7 @@ class Project(Base):
     name: Mapped[str] = mapped_column(String(200), nullable=False, index=True)
     project_type: Mapped[str] = mapped_column(String(100), nullable=False, index=True)
     description: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    checklist_json: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     status: Mapped[str] = mapped_column(
         String(50),
         nullable=False,
@@ -51,4 +54,14 @@ class Project(Base):
         back_populates="project",
         cascade="all, delete-orphan",
         order_by="desc(Approval.created_at)",
+    )
+    questions: Mapped[List["ClientQuestion"]] = relationship(
+        back_populates="project",
+        cascade="all, delete-orphan",
+        order_by="ClientQuestion.id",
+    )
+    brief: Mapped[Optional["ProjectBrief"]] = relationship(
+        back_populates="project",
+        cascade="all, delete-orphan",
+        uselist=False,
     )

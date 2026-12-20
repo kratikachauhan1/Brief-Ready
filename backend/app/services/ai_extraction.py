@@ -12,6 +12,7 @@ from app.db.base import utc_now
 from app.models.evidence import EvidenceReference
 from app.models.project import Project
 from app.models.requirement import Requirement
+from app.models.requirement_history import RequirementHistory
 from app.models.source import Source
 from app.schemas.extraction import (
     AnalysisResultSummary,
@@ -53,11 +54,21 @@ PROJECT_CHECKLISTS: Dict[str, List[str]] = {
         "Evaluation metrics and fallback behavior",
     ],
     "E-commerce": [
-        "Product catalog, variants, and inventory rules",
-        "Cart, checkout, and payment gateway integrations",
-        "Shipping, tax, and order fulfillment workflows",
-        "Customer accounts and order history",
-        "Admin/merchant management and analytics",
+        "Authentication",
+        "Product catalogue",
+        "Categories",
+        "Search",
+        "Shopping cart",
+        "Checkout",
+        "Payment gateway",
+        "Shipping",
+        "Order management",
+        "Admin dashboard",
+        "Product management",
+        "Security",
+        "Responsive design",
+        "Budget",
+        "Delivery timeline",
     ],
     "API / Backend Service": [
         "API endpoints, protocols, and payload schemas",
@@ -87,8 +98,38 @@ PROJECT_CHECKLISTS: Dict[str, List[str]] = {
 }
 
 
-def get_project_checklist(project_type: str) -> List[str]:
-    return PROJECT_CHECKLISTS.get(project_type, PROJECT_CHECKLISTS["Other"])
+def get_project_checklist_items(
+    project_type: str, checklist_json: Optional[str] = None
+) -> List[dict]:
+    """Return configured checklist items for a project, defaulting to project_type."""
+    if checklist_json:
+        try:
+            parsed = json.loads(checklist_json)
+            if isinstance(parsed, list) and parsed:
+                return [
+                    {
+                        "field": str(item.get("field", "")).strip(),
+                        "enabled": bool(item.get("enabled", True)),
+                        "required": bool(item.get("required", True)),
+                    }
+                    for item in parsed
+                    if str(item.get("field", "")).strip()
+                ]
+        except Exception:
+            pass
+
+    defaults = PROJECT_CHECKLISTS.get(project_type, PROJECT_CHECKLISTS["Other"])
+    return [{"field": field, "enabled": True, "required": True} for field in defaults]
+
+
+def get_project_checklist(
+    project_type: str, checklist_json: Optional[str] = None
+) -> List[str]:
+    return [
+        item["field"]
+        for item in get_project_checklist_items(project_type, checklist_json)
+        if item["enabled"]
+    ]
 
 
 def verify_quotation_in_source(
@@ -128,7 +169,7 @@ def verify_quotation_in_source(
 
 
 def _build_gemini_prompt(project: Project, source: Source) -> str:
-    checklist = get_project_checklist(project.project_type)
+    checklist = get_project_checklist(project.project_type, project.checklist_json)
     checklist_bullets = "\n".join(f"- {item}" for item in checklist)
 
     return f"""You are a senior requirements analyst for BriefReady.
@@ -178,6 +219,8 @@ Return ONLY valid JSON matching this exact structure:
       "explanation": "Why this status, actor_type, and polarity apply",
       "actor_type": "client_request | developer_commitment | shared_constraint | unspecified",
       "polarity": "requirement | exclusion | negation | correction",
+      "checklist_field": "Matching checklist field name or null",
+      "previous_statement": "Earlier statement if corrected or contradicted, else null",
       "exact_quotation": "Verbatim quote from source text or null for MISSING",
       "speaker": "Speaker name or null",
       "timestamp": "Timestamp label or null"
@@ -299,12 +342,30 @@ def _persist_extracted_requirements(
             explanation=explanation,
             actor_type=item.actor_type,
             polarity=item.polarity,
+            checklist_field=item.checklist_field.strip() if item.checklist_field else None,
+            previous_statement=item.previous_statement.strip()
+            if item.previous_statement
+            else None,
             approval_status="pending",
             is_missing_info=item.status in ("MISSING", "UNCLEAR"),
             has_conflict=item.status == "CONFLICT",
         )
         db.add(req)
         db.flush()
+
+        if item.previous_statement and item.previous_statement.strip():
+            db.add(
+                RequirementHistory(
+                    requirement_id=req.id,
+                    change_type="ai_detected_revision",
+                    previous_status=None,
+                    new_status=item.status,
+                    previous_description=item.previous_statement.strip(),
+                    new_description=item.description.strip(),
+                    note=f"Detected {item.polarity} in source '{source.title}'.",
+                    changed_by="ai_extractor",
+                )
+            )
 
         if excerpt:
             evidence = EvidenceReference(

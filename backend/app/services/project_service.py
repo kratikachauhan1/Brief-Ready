@@ -82,6 +82,10 @@ def get_project_detail(db: Session, project_id: int) -> Optional[Project]:
             selectinload(Project.requirements).selectinload(
                 Requirement.evidence_references
             ),
+            selectinload(Project.requirements).selectinload(
+                Requirement.history_entries
+            ),
+            selectinload(Project.questions),
             selectinload(Project.approvals),
         )
         .where(Project.id == project_id)

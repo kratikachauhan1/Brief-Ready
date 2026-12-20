@@ -7,6 +7,7 @@ from app.schemas.approval import ApprovalResponse
 from app.schemas.common import ORMModel
 from app.schemas.extraction import AnalysisResultSummary
 from app.schemas.requirement import RequirementResponse
+from app.schemas.review import ClientQuestionResponse
 from app.schemas.source import SourceResponse
 
 
@@ -59,5 +60,6 @@ class ProjectDetail(ORMModel):
     updated_at: datetime
     sources: List[SourceResponse] = []
     requirements: List[RequirementResponse] = []
+    questions: List[ClientQuestionResponse] = []
     approvals: List[ApprovalResponse] = []
     latest_analysis: Optional[AnalysisResultSummary] = None
