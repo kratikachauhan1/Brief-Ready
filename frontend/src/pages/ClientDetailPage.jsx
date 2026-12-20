@@ -4,6 +4,7 @@ import {
   Activity,
   ArrowLeft,
   Building2,
+  CalendarClock,
   FolderKanban,
   FolderPlus,
   Globe,
@@ -15,6 +16,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { api } from "../api/client";
+import ScheduleMeetingModal from "../components/meetings/ScheduleMeetingModal";
 import ActivityTimeline from "../components/pm/ActivityTimeline";
 import LinksPanel from "../components/pm/LinksPanel";
 import AlertBanner from "../components/ui/AlertBanner";
@@ -34,6 +36,8 @@ export default function ClientDetailPage() {
   const [activeTab, setActiveTab] = useState("projects");
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState(false);
+  const [scheduleOpen, setScheduleOpen] = useState(false);
+  const [googleStatus, setGoogleStatus] = useState(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -45,6 +49,7 @@ export default function ClientDetailPage() {
     try {
       const data = await api.getClient(clientId);
       setClient(data);
+      api.getGoogleMeetStatus().then(setGoogleStatus).catch(() => {});
       setForm({
         name: data.name || "",
         company_name: data.company_name || "",
@@ -217,14 +222,39 @@ export default function ClientDetailPage() {
             )}
           </div>
 
-          <Link
-            to={`/projects/new?client_id=${client.id}`}
-            className="btn-primary shrink-0"
-          >
-            <FolderPlus className="h-4 w-4" />
-            New Project for Client
-          </Link>
+          <div className="flex shrink-0 flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => setScheduleOpen(true)}
+              className="btn-secondary"
+            >
+              <CalendarClock className="h-4 w-4 text-brand-600" />
+              Schedule Meeting
+            </button>
+            <Link
+              to={`/projects/new?client_id=${client.id}`}
+              className="btn-primary"
+            >
+              <FolderPlus className="h-4 w-4" />
+              New Project for Client
+            </Link>
+          </div>
         </div>
+
+        <ScheduleMeetingModal
+          open={scheduleOpen}
+          onClose={() => setScheduleOpen(false)}
+          defaultClientId={client.id}
+          googleStatus={googleStatus}
+          onScheduled={(m) => {
+            setNotice(
+              m.meet_link
+                ? `Scheduled "${m.title}" with Google Meet link ready.`
+                : `Scheduled "${m.title}".`
+            );
+            loadClient();
+          }}
+        />
 
         {editing && (
           <form

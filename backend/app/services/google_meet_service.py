@@ -1,6 +1,8 @@
 import secrets
+import time
+import uuid
 from datetime import datetime, timedelta, timezone
-from typing import Dict, List, Optional, Tuple
+from typing import Callable, Dict, List, Optional, Tuple
 from urllib.parse import urlencode
 
 import httpx
@@ -30,8 +32,11 @@ GOOGLE_REVOKE_URL = "https://oauth2.googleapis.com/revoke"
 GOOGLE_CALENDAR_EVENTS_URL = "https://www.googleapis.com/calendar/v3/calendars/primary/events"
 MEET_API_BASE = "https://meet.googleapis.com/v2"
 
+CALENDAR_EVENTS_SCOPE = "https://www.googleapis.com/auth/calendar.events"
+CALENDAR_FULL_SCOPE = "https://www.googleapis.com/auth/calendar"
+
 GOOGLE_MEET_SCOPES = [
-    "https://www.googleapis.com/auth/calendar.readonly",
+    CALENDAR_EVENTS_SCOPE,
     "https://www.googleapis.com/auth/meetings.space.readonly",
     "https://www.googleapis.com/auth/userinfo.email",
     "https://www.googleapis.com/auth/userinfo.profile",
@@ -86,12 +91,27 @@ def get_stored_token(
     )
 
 
+def has_calendar_write_scope(token: Optional[GoogleOAuthToken]) -> bool:
+    if not token or not token.scope:
+        return False
+    granted = set(token.scope.split())
+    return CALENDAR_EVENTS_SCOPE in granted or CALENDAR_FULL_SCOPE in granted
+
+
 def get_status(db: Session) -> GoogleMeetStatusResponse:
     missing = get_missing_google_env_vars()
     token = get_stored_token(db)
+    connected = token is not None
+    write_ok = has_calendar_write_scope(token)
+    missing_scopes: List[str] = []
+    if connected and not write_ok:
+        missing_scopes.append(CALENDAR_EVENTS_SCOPE)
     return GoogleMeetStatusResponse(
         configured=len(missing) == 0,
-        connected=token is not None,
+        connected=connected,
+        calendar_write_enabled=write_ok,
+        needs_reconnect=connected and not write_ok,
+        missing_scopes=missing_scopes,
         account_email=token.account_email if token else None,
         account_name=token.account_name if token else None,
         missing_env_vars=missing,
@@ -478,6 +498,178 @@ def list_calendar_meet_events(
             events=events,
             account_email=token_record.account_email,
         )
+    finally:
+        if own_client:
+            client.close()
+
+
+def _parse_conference_result(event: dict) -> Tuple[Optional[str], Optional[str], str]:
+    """Return (meet_link, meeting_code, conference_status) from a Google Calendar event."""
+    meet_link, meeting_code = _extract_meet_link_and_code(event)
+    conf_data = event.get("conferenceData") or {}
+    create_req = conf_data.get("createRequest") or {}
+    status_code = ((create_req.get("status") or {}).get("statusCode") or "").lower()
+
+    if meet_link:
+        return meet_link, meeting_code, "ready"
+    if status_code == "failure":
+        return None, None, "failed"
+    if status_code == "pending":
+        return None, None, "pending"
+    if status_code == "success":
+        # Occasionally Google sets success slightly before entryPoints propagate.
+        return None, None, "pending"
+    return None, None, "none"
+
+
+def create_calendar_meet_event(
+    db: Session,
+    *,
+    title: str,
+    description: Optional[str],
+    start_time: datetime,
+    end_time: datetime,
+    timezone_str: str = "UTC",
+    attendees: Optional[List[str]] = None,
+    http_client: Optional[httpx.Client] = None,
+    sleep_fn: Callable[[float], None] = time.sleep,
+    max_poll_attempts: int = 5,
+) -> dict:
+    """Create a Google Calendar event with an auto-generated Google Meet link.
+
+    Handles asynchronous conference creation by polling GET /events/{event_id}
+    with bounded backoff until the Meet link is ready, failed, or attempts exhaust.
+    """
+    access_token, token_record = _ensure_valid_access_token(db, http_client=http_client)
+    if not has_calendar_write_scope(token_record):
+        raise PermissionError(
+            "Your Google account connection does not have Calendar event creation permission "
+            "(calendar.events). Please reconnect Google Workspace in BriefReady to enable "
+            "scheduling meetings with Google Meet links."
+        )
+
+    headers = {
+        "Authorization": f"Bearer {access_token}",
+        "Content-Type": "application/json",
+    }
+
+    start_iso = (
+        start_time.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+        if start_time.tzinfo
+        else start_time.replace(tzinfo=timezone.utc).isoformat().replace("+00:00", "Z")
+    )
+    end_iso = (
+        end_time.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+        if end_time.tzinfo
+        else end_time.replace(tzinfo=timezone.utc).isoformat().replace("+00:00", "Z")
+    )
+
+    body: dict = {
+        "summary": title.strip(),
+        "description": (description or "").strip() or None,
+        "start": {"dateTime": start_iso, "timeZone": timezone_str or "UTC"},
+        "end": {"dateTime": end_iso, "timeZone": timezone_str or "UTC"},
+        "conferenceData": {
+            "createRequest": {
+                "requestId": str(uuid.uuid4()),
+                "conferenceSolutionKey": {"type": "hangoutsMeet"},
+            }
+        },
+    }
+    clean_attendees = [e.strip() for e in (attendees or []) if e and e.strip()]
+    if clean_attendees:
+        body["attendees"] = [{"email": email} for email in clean_attendees]
+
+    own_client = http_client is None
+    client = http_client or httpx.Client(timeout=30.0)
+    try:
+        create_resp = client.post(
+            GOOGLE_CALENDAR_EVENTS_URL,
+            params={"conferenceDataVersion": 1, "sendUpdates": "none"},
+            json=body,
+            headers=headers,
+        )
+        if create_resp.status_code == 401:
+            raise PermissionError("Google OAuth session expired. Please reconnect.")
+        if create_resp.status_code == 403:
+            raise PermissionError(
+                "Google Calendar denied event creation (missing calendar.events scope). "
+                "Please reconnect Google Workspace."
+            )
+        if create_resp.status_code >= 400:
+            raise RuntimeError(
+                f"Google Calendar event creation failed ({create_resp.status_code}): "
+                f"{create_resp.text[:300]}"
+            )
+
+        event = create_resp.json()
+        event_id = event.get("id")
+        html_link = event.get("htmlLink")
+        meet_link, meeting_code, conf_status = _parse_conference_result(event)
+
+        # Poll when Google creates the Google Meet conference asynchronously.
+        attempt = 0
+        while event_id and conf_status == "pending" and not meet_link and attempt < max_poll_attempts:
+            attempt += 1
+            delay = min(0.5 * attempt, 2.5)
+            sleep_fn(delay)
+            poll_resp = client.get(
+                f"{GOOGLE_CALENDAR_EVENTS_URL}/{event_id}",
+                headers={"Authorization": f"Bearer {access_token}"},
+            )
+            if poll_resp.status_code >= 400:
+                break
+            event = poll_resp.json()
+            html_link = event.get("htmlLink") or html_link
+            meet_link, meeting_code, conf_status = _parse_conference_result(event)
+
+        if conf_status == "failed":
+            raise RuntimeError(
+                "Google Calendar created the event, but Google Meet conference generation failed."
+            )
+
+        return {
+            "calendar_event_id": event_id,
+            "calendar_html_link": html_link,
+            "meet_link": meet_link,
+            "meeting_code": meeting_code,
+            "conference_status": conf_status,
+            "poll_attempts": attempt,
+        }
+    finally:
+        if own_client:
+            client.close()
+
+
+def refresh_calendar_meet_link(
+    db: Session,
+    event_id: str,
+    http_client: Optional[httpx.Client] = None,
+) -> dict:
+    """Re-fetch a Google Calendar event to pick up an asynchronously created Meet link."""
+    access_token, _ = _ensure_valid_access_token(db, http_client=http_client)
+    own_client = http_client is None
+    client = http_client or httpx.Client(timeout=20.0)
+    try:
+        resp = client.get(
+            f"{GOOGLE_CALENDAR_EVENTS_URL}/{event_id}",
+            headers={"Authorization": f"Bearer {access_token}"},
+        )
+        if resp.status_code == 401:
+            raise PermissionError("Google OAuth session expired. Please reconnect.")
+        if resp.status_code >= 400:
+            raise RuntimeError(
+                f"Failed to refresh Google Calendar event ({resp.status_code}): {resp.text[:250]}"
+            )
+        event = resp.json()
+        meet_link, meeting_code, conf_status = _parse_conference_result(event)
+        return {
+            "calendar_event_id": event.get("id") or event_id,
+            "calendar_html_link": event.get("htmlLink"),
+            "meet_link": meet_link,
+            "meeting_code": meeting_code,
+            "conference_status": conf_status,
+        }
     finally:
         if own_client:
             client.close()

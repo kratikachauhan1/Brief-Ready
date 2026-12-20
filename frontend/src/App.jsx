@@ -9,6 +9,7 @@ import ConversationInputPage from "./pages/ConversationInputPage";
 import CreateProjectPage from "./pages/CreateProjectPage";
 import DashboardPage from "./pages/DashboardPage";
 import GoogleMeetPage from "./pages/GoogleMeetPage";
+import MeetingsPage from "./pages/MeetingsPage";
 import ProjectDetailPage from "./pages/ProjectDetailPage";
 import ProjectsPage from "./pages/ProjectsPage";
 import SettingsPage from "./pages/SettingsPage";
@@ -49,6 +50,11 @@ const PAGE_META = [
     match: (path) => path === "/tasks",
     title: "Tasks",
     subtitle: "Track work across all client projects with Kanban and list views",
+  },
+  {
+    match: (path) => path === "/meetings",
+    title: "Meetings",
+    subtitle: "Schedule Google Meet calls linked to your clients and projects",
   },
   {
     match: (path) => path === "/conversations/new",
@@ -118,6 +124,7 @@ export default function App() {
             <Route path="/projects/new" element={<CreateProjectPage />} />
             <Route path="/projects/:projectId" element={<ProjectDetailPage />} />
             <Route path="/tasks" element={<TasksPage />} />
+            <Route path="/meetings" element={<MeetingsPage />} />
             <Route
               path="/conversations/new"
               element={<ConversationInputPage />}
