@@ -36,7 +36,7 @@ class Settings:
     )
     gemini_api_key: str = field(default_factory=lambda: os.getenv("GEMINI_API_KEY", "").strip())
     gemini_model: str = field(
-        default_factory=lambda: os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip()
+        default_factory=lambda: os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite").strip()
     )
     google_client_id: str = field(
         default_factory=lambda: os.getenv("GOOGLE_CLIENT_ID", "").strip()

@@ -403,7 +403,7 @@ def analyze_source(
         raise ValueError(f"Source {source_id} not found for project {project_id}.")
 
     api_key = settings.gemini_api_key
-    model = settings.gemini_model or "gemini-2.5-flash"
+    model = settings.gemini_model or "gemini-3.5-flash-lite"
 
     if not api_key:
         return AnalysisResultSummary(
