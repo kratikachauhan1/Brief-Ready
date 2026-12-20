@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from typing import Optional
 
 from pydantic import BaseModel, Field
@@ -26,10 +26,16 @@ class SourceCreate(BaseModel):
 class SourceResponse(ORMModel):
     id: int
     project_id: int
+    client_id: Optional[int] = None
     title: str
     source_type: str
     participants: Optional[str]
     raw_content: str
     external_ref: Optional[str]
+    meeting_title: Optional[str] = None
+    meeting_date: Optional[date] = None
+    meeting_ref: Optional[str] = None
+    file_name: Optional[str] = None
+    file_format: Optional[str] = None
     created_at: datetime
     analysis: Optional[AnalysisResultSummary] = None

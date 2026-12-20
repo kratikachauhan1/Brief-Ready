@@ -26,7 +26,7 @@ from app.schemas.review import (
     RequirementApprovalRequest,
     RequirementUpdateRequest,
 )
-from app.services import ai_extraction
+from app.services import ai_extraction, workspace_service
 
 QUESTION_TEMPLATES: Dict[str, str] = {
     "Authentication": "Which authentication methods are required (e.g., email/password, OTP, Google SSO, guest checkout)?",
@@ -106,6 +106,18 @@ def update_requirement(
     project = db.get(Project, project_id)
     if project:
         project.updated_at = utc_now()
+        if project.workspace_id:
+            workspace_service.log_activity(
+                db,
+                workspace_id=project.workspace_id,
+                project_id=project.id,
+                client_id=project.client_id,
+                entity_type="requirement",
+                entity_id=req.id,
+                action="updated",
+                summary=f"Updated requirement '{req.title}' ({prev_status} -> {req.status}).",
+                actor_name=changed_by,
+            )
 
     db.commit()
     return _get_requirement_or_404(db, project_id, requirement_id)
@@ -145,9 +157,21 @@ def resolve_conflict(
         )
     )
 
+    project = db.get(Project, project_id)
+    if project and project.workspace_id:
+        workspace_service.log_activity(
+            db,
+            workspace_id=project.workspace_id,
+            project_id=project.id,
+            client_id=project.client_id,
+            entity_type="requirement",
+            entity_id=req.id,
+            action="conflict_resolved",
+            summary=f"Resolved conflict on requirement '{req.title}' ({payload.new_status}).",
+            actor_name=payload.resolved_by.strip() or "reviewer",
+        )
     db.commit()
     return _get_requirement_or_404(db, project_id, requirement_id)
-
 
 def approve_requirement(
     db: Session,
@@ -182,6 +206,19 @@ def approve_requirement(
         )
     )
 
+    project = db.get(Project, project_id)
+    if project and project.workspace_id:
+        workspace_service.log_activity(
+            db,
+            workspace_id=project.workspace_id,
+            project_id=project.id,
+            client_id=project.client_id,
+            entity_type="requirement",
+            entity_id=req.id,
+            action="approval_decision",
+            summary=f"Requirement '{req.title}' marked {payload.decision}.",
+            actor_name=payload.reviewer_name.strip(),
+        )
     db.commit()
     return _get_requirement_or_404(db, project_id, requirement_id)
 
@@ -554,6 +591,17 @@ def update_project_brief(
         if isinstance(value, str):
             setattr(brief, field_name, value.strip())
     brief.updated_at = utc_now()
+    if project.workspace_id:
+        workspace_service.log_activity(
+            db,
+            workspace_id=project.workspace_id,
+            project_id=project.id,
+            client_id=project.client_id,
+            entity_type="brief",
+            entity_id=brief.id,
+            action="updated",
+            summary="Updated project brief content.",
+        )
     db.commit()
     return get_project_brief(db, project_id)
 
@@ -594,6 +642,18 @@ def approve_project_brief(
             else f"Project brief status set to {payload.decision}.",
         )
     )
+    if project.workspace_id:
+        workspace_service.log_activity(
+            db,
+            workspace_id=project.workspace_id,
+            project_id=project.id,
+            client_id=project.client_id,
+            entity_type="brief",
+            entity_id=brief.id,
+            action="approval_decision",
+            summary=f"Project brief marked {payload.decision} by {payload.reviewer_name.strip()}.",
+            actor_name=payload.reviewer_name.strip(),
+        )
     db.commit()
     return get_project_brief(db, project_id)
 

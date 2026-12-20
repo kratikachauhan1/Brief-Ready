@@ -1,25 +1,23 @@
 import { NavLink } from "react-router-dom";
 import {
+  CheckSquare,
   FileText,
-  FolderPlus,
-  History,
+  FolderKanban,
   LayoutDashboard,
   MessageSquareText,
   Settings,
+  Users,
   Video,
   X,
 } from "lucide-react";
 
 const NAV_ITEMS = [
   { to: "/", label: "Dashboard", icon: LayoutDashboard, end: true },
-  { to: "/projects/new", label: "Create New Project", icon: FolderPlus },
-  {
-    to: "/conversations/new",
-    label: "Manual Conversation Input",
-    icon: MessageSquareText,
-  },
+  { to: "/clients", label: "Clients", icon: Users },
+  { to: "/projects", label: "Projects", icon: FolderKanban },
+  { to: "/tasks", label: "Tasks", icon: CheckSquare },
+  { to: "/conversations/new", label: "Conversation Input", icon: MessageSquareText },
   { to: "/integrations/google-meet", label: "Google Meet", icon: Video },
-  { to: "/history", label: "Project History", icon: History },
   { to: "/settings", label: "Settings", icon: Settings },
 ];
 
@@ -35,11 +33,11 @@ export default function Sidebar({ open, onClose }) {
       )}
 
       <aside
-        className={`fixed inset-y-0 left-0 z-40 flex w-72 flex-col bg-navy-900 text-slate-200 transition-transform duration-200 ease-out lg:static lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-40 flex w-64 flex-col bg-navy-900 text-slate-200 transition-transform duration-200 ease-out lg:static lg:translate-x-0 ${
           open ? "translate-x-0" : "-translate-x-full"
         }`}
       >
-        <div className="flex h-16 items-center justify-between border-b border-white/10 px-6">
+        <div className="flex h-16 items-center justify-between border-b border-white/10 px-5">
           <NavLink
             to="/"
             onClick={onClose}
@@ -53,7 +51,7 @@ export default function Sidebar({ open, onClose }) {
                 BriefReady
               </p>
               <p className="text-[11px] font-medium text-slate-400">
-                Project Intelligence
+                Client &amp; Project Workspace
               </p>
             </div>
           </NavLink>
@@ -104,10 +102,9 @@ export default function Sidebar({ open, onClose }) {
 
         <div className="border-t border-white/10 p-4">
           <div className="rounded-xl border border-white/10 bg-navy-800/70 p-3.5">
-            <p className="text-xs font-semibold text-white">Foundation Phase</p>
+            <p className="text-xs font-semibold text-white">Local Workspace</p>
             <p className="mt-1 text-xs leading-relaxed text-slate-300">
-              AI requirement extraction and Google Meet sync are planned for the
-              next milestone.
+              Manage clients, projects, tasks, milestones, feedback, and briefs in one place.
             </p>
           </div>
         </div>

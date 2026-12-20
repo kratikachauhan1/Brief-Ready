@@ -1,15 +1,31 @@
-import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowLeft, FolderPlus, Save } from "lucide-react";
 import { api } from "../api/client";
 import AlertBanner from "../components/ui/AlertBanner";
-import { PROJECT_TYPES, SOURCE_TYPES } from "../constants/projectTypes";
+import {
+  PRIORITIES,
+  PRIORITY_META,
+  PROJECT_STATUSES,
+  PROJECT_STATUS_META,
+  PROJECT_TYPES,
+  SOURCE_TYPES,
+} from "../constants/projectTypes";
 
 export default function CreateProjectPage() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
 
+  const [clients, setClients] = useState([]);
   const [name, setName] = useState("");
+  const [clientId, setClientId] = useState(searchParams.get("client_id") || "");
   const [projectType, setProjectType] = useState(PROJECT_TYPES[0]);
+  const [status, setStatus] = useState("planning");
+  const [priority, setPriority] = useState("medium");
+  const [startDate, setStartDate] = useState("");
+  const [targetEndDate, setTargetEndDate] = useState("");
+  const [budget, setBudget] = useState("");
+  const [currency, setCurrency] = useState("USD");
   const [description, setDescription] = useState("");
   const [conversationTitle, setConversationTitle] = useState("");
   const [sourceType, setSourceType] = useState("manual_conversation");
@@ -17,6 +33,15 @@ export default function CreateProjectPage() {
   const [conversation, setConversation] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    api
+      .listClients()
+      .then((data) => setClients(data || []))
+      .catch(() => {
+        // Client selection is optional.
+      });
+  }, []);
 
   async function handleSubmit(event) {
     event.preventDefault();
@@ -32,6 +57,13 @@ export default function CreateProjectPage() {
       const created = await api.createProject({
         name: name.trim(),
         project_type: projectType,
+        client_id: clientId ? Number(clientId) : null,
+        status,
+        priority,
+        start_date: startDate || null,
+        target_end_date: targetEndDate || null,
+        budget: budget ? Number(budget) : null,
+        currency: currency || "USD",
         description: description.trim() || null,
         initial_conversation: conversation.trim() || null,
         conversation_title: conversationTitle.trim() || null,
@@ -40,16 +72,8 @@ export default function CreateProjectPage() {
       });
 
       let banner = "Project created successfully.";
-      if (conversation.trim().length > 0) {
-        if (created.latest_analysis?.status === "completed") {
-          banner = `Project saved. ${created.latest_analysis.message}`;
-        } else if (created.latest_analysis?.status === "skipped") {
-          banner = `Project & conversation saved. ${created.latest_analysis.message}`;
-        } else if (created.latest_analysis?.status === "failed") {
-          banner = `Project & conversation saved, but AI extraction failed: ${created.latest_analysis.message}`;
-        } else {
-          banner = "Project and initial client conversation saved successfully.";
-        }
+      if (conversation.trim().length > 0 && created.latest_analysis?.message) {
+        banner = `Project saved. ${created.latest_analysis.message}`;
       }
 
       navigate(`/projects/${created.id}`, {
@@ -66,11 +90,11 @@ export default function CreateProjectPage() {
     <div className="mx-auto max-w-4xl space-y-6">
       <div className="flex items-center justify-between gap-4">
         <Link
-          to="/"
+          to="/projects"
           className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-600 hover:text-navy-900"
         >
           <ArrowLeft className="h-4 w-4" />
-          Back to Dashboard
+          Back to Projects
         </Link>
       </div>
 
@@ -85,8 +109,7 @@ export default function CreateProjectPage() {
                 Create New Project
               </h2>
               <p className="text-xs text-slate-500">
-                Save project details and optionally attach your first client
-                conversation.
+                Associate a client, define dates and priority, and optionally attach an initial conversation.
               </p>
             </div>
           </div>
@@ -102,13 +125,12 @@ export default function CreateProjectPage() {
             />
           )}
 
-          {/* Section 1: Project details */}
           <div className="space-y-4">
             <h3 className="text-sm font-bold uppercase tracking-wider text-navy-500">
               1. Project Details
             </h3>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div>
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              <div className="sm:col-span-2">
                 <label htmlFor="project-name" className="form-label">
                   Project Name <span className="text-rose-500">*</span>
                 </label>
@@ -117,7 +139,7 @@ export default function CreateProjectPage() {
                   type="text"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  placeholder="e.g., Northstar Client Portal"
+                  placeholder="e.g., Northstar Website Redesign"
                   className="form-input"
                   maxLength={200}
                   required
@@ -125,8 +147,28 @@ export default function CreateProjectPage() {
               </div>
 
               <div>
+                <label htmlFor="project-client" className="form-label">
+                  Client
+                </label>
+                <select
+                  id="project-client"
+                  value={clientId}
+                  onChange={(e) => setClientId(e.target.value)}
+                  className="form-input"
+                >
+                  <option value="">No client assigned</option>
+                  {clients.map((c) => (
+                    <option key={c.id} value={String(c.id)}>
+                      {c.name}
+                      {c.company_name ? ` (${c.company_name})` : ""}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
                 <label htmlFor="project-type" className="form-label">
-                  Project Type <span className="text-rose-500">*</span>
+                  Category <span className="text-rose-500">*</span>
                 </label>
                 <select
                   id="project-type"
@@ -141,11 +183,107 @@ export default function CreateProjectPage() {
                   ))}
                 </select>
               </div>
+
+              <div>
+                <label htmlFor="project-status" className="form-label">
+                  Status
+                </label>
+                <select
+                  id="project-status"
+                  value={status}
+                  onChange={(e) => setStatus(e.target.value)}
+                  className="form-input"
+                >
+                  {PROJECT_STATUSES.map((s) => (
+                    <option key={s} value={s}>
+                      {PROJECT_STATUS_META[s].label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label htmlFor="project-priority" className="form-label">
+                  Priority
+                </label>
+                <select
+                  id="project-priority"
+                  value={priority}
+                  onChange={(e) => setPriority(e.target.value)}
+                  className="form-input"
+                >
+                  {PRIORITIES.map((p) => (
+                    <option key={p} value={p}>
+                      {PRIORITY_META[p].label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label htmlFor="project-start" className="form-label">
+                  Start Date
+                </label>
+                <input
+                  id="project-start"
+                  type="date"
+                  value={startDate}
+                  onChange={(e) => setStartDate(e.target.value)}
+                  className="form-input"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="project-end" className="form-label">
+                  Target Completion Date
+                </label>
+                <input
+                  id="project-end"
+                  type="date"
+                  value={targetEndDate}
+                  onChange={(e) => setTargetEndDate(e.target.value)}
+                  className="form-input"
+                />
+              </div>
+
+              <div className="grid grid-cols-3 gap-2">
+                <div className="col-span-2">
+                  <label htmlFor="project-budget" className="form-label">
+                    Budget (optional)
+                  </label>
+                  <input
+                    id="project-budget"
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={budget}
+                    onChange={(e) => setBudget(e.target.value)}
+                    placeholder="0.00"
+                    className="form-input"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="project-currency" className="form-label">
+                    Currency
+                  </label>
+                  <select
+                    id="project-currency"
+                    value={currency}
+                    onChange={(e) => setCurrency(e.target.value)}
+                    className="form-input"
+                  >
+                    <option value="USD">USD</option>
+                    <option value="INR">INR</option>
+                    <option value="EUR">EUR</option>
+                    <option value="GBP">GBP</option>
+                  </select>
+                </div>
+              </div>
             </div>
 
             <div>
               <label htmlFor="project-description" className="form-label">
-                Brief Summary{" "}
+                Project Description{" "}
                 <span className="font-normal text-slate-400">(optional)</span>
               </label>
               <textarea
@@ -153,7 +291,7 @@ export default function CreateProjectPage() {
                 rows={2}
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
-                placeholder="Short context about the client goal or engagement scope..."
+                placeholder="Goals, deliverables, and key engagement context..."
                 className="form-input resize-y"
                 maxLength={2000}
               />
@@ -162,16 +300,13 @@ export default function CreateProjectPage() {
 
           <hr className="border-slate-100" />
 
-          {/* Section 2: Initial conversation */}
           <div className="space-y-4">
-            <div>
-              <h3 className="text-sm font-bold uppercase tracking-wider text-navy-500">
-                2. Initial Client Conversation{" "}
-                <span className="text-xs font-normal normal-case text-slate-400">
-                  (optional — saved as a source record)
-                </span>
-              </h3>
-            </div>
+            <h3 className="text-sm font-bold uppercase tracking-wider text-navy-500">
+              2. Initial Client Conversation{" "}
+              <span className="text-xs font-normal normal-case text-slate-400">
+                (optional — saved as a source record)
+              </span>
+            </h3>
 
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
@@ -218,7 +353,7 @@ export default function CreateProjectPage() {
                 type="text"
                 value={participants}
                 onChange={(e) => setParticipants(e.target.value)}
-                placeholder="e.g., Priya (Client Stakeholder), Sam (Product Lead)"
+                placeholder="e.g., Priya (Client), Sam (Lead Designer)"
                 className="form-input"
                 maxLength={500}
               />
@@ -235,17 +370,17 @@ export default function CreateProjectPage() {
               </div>
               <textarea
                 id="conv-text"
-                rows={8}
+                rows={6}
                 value={conversation}
                 onChange={(e) => setConversation(e.target.value)}
-                placeholder="Paste meeting notes, email threads, chat logs, or discovery call transcripts here. BriefReady stores the raw source text accurately without generating mock AI output."
+                placeholder="Paste meeting notes, email threads, or discovery call transcripts here..."
                 className="form-input resize-y leading-relaxed"
               />
             </div>
           </div>
 
           <div className="flex flex-col-reverse gap-3 border-t border-slate-100 pt-5 sm:flex-row sm:justify-end">
-            <Link to="/" className="btn-secondary">
+            <Link to="/projects" className="btn-secondary">
               Cancel
             </Link>
             <button type="submit" disabled={submitting} className="btn-primary">

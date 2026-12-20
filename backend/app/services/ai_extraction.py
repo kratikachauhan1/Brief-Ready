@@ -4,8 +4,8 @@ from typing import Dict, List, Optional, Tuple
 
 import httpx
 from pydantic import ValidationError
-from sqlalchemy import delete, select
-from sqlalchemy.orm import Session
+from sqlalchemy import select
+from sqlalchemy.orm import Session, selectinload
 
 from app.core.config import settings
 from app.db.base import utc_now
@@ -243,12 +243,13 @@ def _strip_json_fences(raw_text: str) -> str:
     return cleaned.strip()
 
 
-def _call_gemini_api(
+def _call_gemini_raw_json(
     prompt: str,
     api_key: str,
     model: str,
     http_client: Optional[httpx.Client] = None,
-) -> GeminiExtractionOutput:
+) -> dict:
+    """Shared Gemini REST JSON call reused by requirement and transcript extraction."""
     url = (
         f"https://generativelanguage.googleapis.com/v1beta/models/"
         f"{model}:generateContent"
@@ -289,8 +290,49 @@ def _call_gemini_api(
     if not raw_json:
         raise RuntimeError("Gemini API returned an empty response.")
 
-    parsed = json.loads(raw_json)
+    return json.loads(raw_json)
+
+
+def _call_gemini_api(
+    prompt: str,
+    api_key: str,
+    model: str,
+    http_client: Optional[httpx.Client] = None,
+) -> GeminiExtractionOutput:
+    parsed = _call_gemini_raw_json(
+        prompt=prompt,
+        api_key=api_key,
+        model=model,
+        http_client=http_client,
+    )
     return GeminiExtractionOutput.model_validate(parsed)
+
+
+def _find_matching_requirement(
+    existing_reqs: List[Requirement],
+    item: ExtractedRequirementItem,
+    used_ids: set[int],
+) -> Optional[Requirement]:
+    code = item.requirement_id.strip().lower()
+    title = item.title.strip().lower()
+    cfield = item.checklist_field.strip().lower() if item.checklist_field else None
+
+    for req in existing_reqs:
+        if req.id in used_ids:
+            continue
+        if code and req.code and req.code.strip().lower() == code:
+            return req
+    for req in existing_reqs:
+        if req.id in used_ids:
+            continue
+        if cfield and req.checklist_field and req.checklist_field.strip().lower() == cfield:
+            return req
+    for req in existing_reqs:
+        if req.id in used_ids:
+            continue
+        if title and req.title.strip().lower() == title:
+            return req
+    return None
 
 
 def _persist_extracted_requirements(
@@ -299,14 +341,19 @@ def _persist_extracted_requirements(
     source: Source,
     items: List[ExtractedRequirementItem],
 ) -> Tuple[int, int, int]:
-    # Replace prior AI-extracted requirements for this specific source on re-analysis.
-    db.execute(
-        delete(Requirement).where(
-            Requirement.project_id == project.id,
-            Requirement.source_id == source.id,
-        )
+    """Upsert extracted requirements non-destructively so history & approvals are preserved."""
+    existing_reqs = list(
+        db.scalars(
+            select(Requirement)
+            .options(selectinload(Requirement.evidence_references))
+            .where(
+                Requirement.project_id == project.id,
+                Requirement.source_id == source.id,
+            )
+            .order_by(Requirement.id.asc())
+        ).all()
     )
-    db.flush()
+    used_ids: set[int] = set()
 
     verified_count = 0
     unverified_count = 0
@@ -329,59 +376,142 @@ def _persist_extracted_requirements(
         else:
             verified_count += 1
 
-        req = Requirement(
-            project_id=project.id,
-            source_id=source.id,
-            code=code,
-            title=item.title.strip()[:250],
-            description=item.description.strip(),
-            category=item.category.strip()[:50] or "functional",
-            priority=item.priority.strip()[:30] or "medium",
-            status=item.status,
-            confidence_score=round(float(item.confidence_score), 3),
-            explanation=explanation,
-            actor_type=item.actor_type,
-            polarity=item.polarity,
-            checklist_field=item.checklist_field.strip() if item.checklist_field else None,
-            previous_statement=item.previous_statement.strip()
-            if item.previous_statement
-            else None,
-            approval_status="pending",
-            is_missing_info=item.status in ("MISSING", "UNCLEAR"),
-            has_conflict=item.status == "CONFLICT",
+        new_desc = item.description.strip()
+        new_title = item.title.strip()[:250]
+        new_category = item.category.strip()[:50] or "functional"
+        new_priority = item.priority.strip()[:30] or "medium"
+        new_checklist_field = (
+            item.checklist_field.strip() if item.checklist_field else None
         )
-        db.add(req)
-        db.flush()
+        new_prev = item.previous_statement.strip() if item.previous_statement else None
 
-        if item.previous_statement and item.previous_statement.strip():
-            db.add(
-                RequirementHistory(
-                    requirement_id=req.id,
-                    change_type="ai_detected_revision",
-                    previous_status=None,
-                    new_status=item.status,
-                    previous_description=item.previous_statement.strip(),
-                    new_description=item.description.strip(),
-                    note=f"Detected {item.polarity} in source '{source.title}'.",
-                    changed_by="ai_extractor",
+        matched = _find_matching_requirement(existing_reqs, item, used_ids)
+        if matched is not None:
+            used_ids.add(matched.id)
+            prev_status = matched.status
+            prev_desc = matched.description
+
+            if matched.approval_status == "approved":
+                # Never silently overwrite human-approved scope on AI re-analysis.
+                if new_desc != prev_desc or item.status != prev_status:
+                    db.add(
+                        RequirementHistory(
+                            requirement_id=matched.id,
+                            change_type="ai_reanalysis_proposal",
+                            previous_status=prev_status,
+                            new_status=item.status,
+                            previous_description=prev_desc,
+                            new_description=new_desc,
+                            note=(
+                                f"AI re-analysis of '{source.title}' proposed changes to an "
+                                f"already-approved requirement. Existing approved scope was preserved."
+                            ),
+                            changed_by="ai_extractor",
+                        )
+                    )
+            else:
+                changed = (
+                    new_desc != prev_desc
+                    or item.status != prev_status
+                    or new_title != matched.title
                 )
+                if changed:
+                    if new_desc != prev_desc and not matched.previous_statement:
+                        matched.previous_statement = prev_desc
+                    db.add(
+                        RequirementHistory(
+                            requirement_id=matched.id,
+                            change_type="ai_reanalysis_update",
+                            previous_status=prev_status,
+                            new_status=item.status,
+                            previous_description=prev_desc,
+                            new_description=new_desc,
+                            note=f"Updated from AI re-analysis of '{source.title}'.",
+                            changed_by="ai_extractor",
+                        )
+                    )
+                matched.title = new_title
+                matched.description = new_desc
+                matched.category = new_category
+                matched.priority = new_priority
+                matched.status = item.status
+                matched.confidence_score = round(float(item.confidence_score), 3)
+                matched.explanation = explanation
+                matched.actor_type = item.actor_type
+                matched.polarity = item.polarity
+                matched.checklist_field = new_checklist_field
+                if new_prev and not matched.previous_statement:
+                    matched.previous_statement = new_prev
+                matched.is_missing_info = item.status in ("MISSING", "UNCLEAR")
+                matched.has_conflict = item.status == "CONFLICT" and not matched.conflict_resolved
+                matched.updated_at = utc_now()
+
+            req = matched
+        else:
+            req = Requirement(
+                project_id=project.id,
+                source_id=source.id,
+                code=code,
+                title=new_title,
+                description=new_desc,
+                category=new_category,
+                priority=new_priority,
+                status=item.status,
+                confidence_score=round(float(item.confidence_score), 3),
+                explanation=explanation,
+                actor_type=item.actor_type,
+                polarity=item.polarity,
+                checklist_field=new_checklist_field,
+                previous_statement=new_prev,
+                approval_status="pending",
+                is_missing_info=item.status in ("MISSING", "UNCLEAR"),
+                has_conflict=item.status == "CONFLICT",
             )
+            db.add(req)
+            db.flush()
+
+            if new_prev:
+                db.add(
+                    RequirementHistory(
+                        requirement_id=req.id,
+                        change_type="ai_detected_revision",
+                        previous_status=None,
+                        new_status=item.status,
+                        previous_description=new_prev,
+                        new_description=new_desc,
+                        note=f"Detected {item.polarity} in source '{source.title}'.",
+                        changed_by="ai_extractor",
+                    )
+                )
 
         if excerpt:
-            evidence = EvidenceReference(
-                requirement_id=req.id,
-                source_id=source.id,
-                excerpt=excerpt,
-                speaker=item.speaker.strip() if item.speaker else None,
-                timestamp_label=item.timestamp.strip() if item.timestamp else None,
-                start_offset=start_off,
-                end_offset=end_off,
-                is_verified=is_verified,
+            existing_ev_keys = (
+                {
+                    (ev.excerpt.strip(), ev.speaker or "", ev.timestamp_label or "")
+                    for ev in (req.evidence_references or [])
+                }
+                if matched is not None
+                else set()
             )
-            db.add(evidence)
+            ev_speaker = item.speaker.strip() if item.speaker else None
+            ev_ts = item.timestamp.strip() if item.timestamp else None
+            ev_key = (excerpt.strip(), ev_speaker or "", ev_ts or "")
+            if ev_key not in existing_ev_keys:
+                db.add(
+                    EvidenceReference(
+                        requirement_id=req.id,
+                        source_id=source.id,
+                        excerpt=excerpt,
+                        speaker=ev_speaker,
+                        timestamp_label=ev_ts,
+                        start_offset=start_off,
+                        end_offset=end_off,
+                        is_verified=is_verified,
+                    )
+                )
 
     project.updated_at = utc_now()
-    if project.status in ("draft", "source_added") and items:
+    if project.status in ("draft", "source_added", "planning") and items:
         project.status = "in_review"
     db.commit()
 
@@ -403,7 +533,7 @@ def analyze_source(
         raise ValueError(f"Source {source_id} not found for project {project_id}.")
 
     api_key = settings.gemini_api_key
-    model = settings.gemini_model or "gemini-3.5-flash-lite"
+    model = settings.gemini_model or "gemini-2.5-flash"
 
     if not api_key:
         return AnalysisResultSummary(

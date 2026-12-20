@@ -11,6 +11,7 @@ from app.core.config import settings
 from app.db.base import utc_now
 from app.models.oauth_token import GoogleOAuthToken
 from app.models.project import Project
+from app.models.source import Source
 from app.schemas.google_meet import (
     GoogleCalendarMeetEvent,
     GoogleCalendarMeetListResponse,
@@ -20,7 +21,7 @@ from app.schemas.google_meet import (
     GoogleMeetStatusResponse,
 )
 from app.schemas.source import SourceCreate
-from app.services import ai_extraction, project_service
+from app.services import ai_extraction, project_service, workspace_service
 
 GOOGLE_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
 GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token"
@@ -62,9 +63,26 @@ def is_google_configured() -> bool:
     return len(get_missing_google_env_vars()) == 0
 
 
-def get_stored_token(db: Session) -> Optional[GoogleOAuthToken]:
+def get_stored_token(
+    db: Session, workspace_id: Optional[int] = None
+) -> Optional[GoogleOAuthToken]:
+    if workspace_id is None:
+        ws = workspace_service.get_current_workspace(db)
+        workspace_id = ws.id
+    token = db.scalar(
+        select(GoogleOAuthToken).where(
+            GoogleOAuthToken.provider == "google_meet",
+            GoogleOAuthToken.workspace_id == workspace_id,
+        )
+    )
+    if token is not None:
+        return token
+    # Backward compatibility for legacy/test rows created without workspace_id
     return db.scalar(
-        select(GoogleOAuthToken).where(GoogleOAuthToken.provider == "google_meet")
+        select(GoogleOAuthToken).where(
+            GoogleOAuthToken.provider == "google_meet",
+            GoogleOAuthToken.workspace_id.is_(None),
+        )
     )
 
 
@@ -162,7 +180,9 @@ def exchange_code_for_tokens(
             client.close()
 
     existing = get_stored_token(db)
+    ws = workspace_service.get_current_workspace(db)
     if existing:
+        existing.workspace_id = existing.workspace_id or ws.id
         existing.access_token = access_token
         if token_data.get("refresh_token"):
             existing.refresh_token = token_data["refresh_token"]
@@ -177,6 +197,7 @@ def exchange_code_for_tokens(
         return existing
 
     record = GoogleOAuthToken(
+        workspace_id=ws.id,
         provider="google_meet",
         account_email=email,
         account_name=name,
@@ -260,8 +281,13 @@ def disconnect(db: Session, http_client: Optional[httpx.Client] = None) -> None:
             if own_client:
                 client.close()
 
+    ws = workspace_service.get_current_workspace(db)
     db.execute(
-        delete(GoogleOAuthToken).where(GoogleOAuthToken.provider == "google_meet")
+        delete(GoogleOAuthToken).where(
+            GoogleOAuthToken.provider == "google_meet",
+            (GoogleOAuthToken.workspace_id == ws.id)
+            | (GoogleOAuthToken.workspace_id.is_(None)),
+        )
     )
     db.commit()
 
@@ -511,6 +537,18 @@ def import_meeting_transcript(
     project = db.get(Project, project_id)
     if not project:
         raise ValueError(f"Project {project_id} not found.")
+
+    clean_ref = conference_record_name.strip()
+    existing_source = db.scalar(
+        select(Source).where(
+            Source.project_id == project_id,
+            Source.external_ref == clean_ref,
+        )
+    )
+    if existing_source is not None:
+        raise FileExistsError(
+            f"This Google Meet transcript ({clean_ref}) has already been imported into project '{project.name}'."
+        )
 
     access_token, _ = _ensure_valid_access_token(db, http_client=http_client)
     headers = {"Authorization": f"Bearer {access_token}"}

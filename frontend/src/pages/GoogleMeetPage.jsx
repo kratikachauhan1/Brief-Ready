@@ -1,20 +1,21 @@
-import { useCallback, useEffect, useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   AlertTriangle,
-  ArrowRight,
   Calendar,
   CheckCircle2,
   Download,
   ExternalLink,
+  Info,
   Loader2,
   LogOut,
-  MessageSquareText,
   RefreshCw,
+  Upload,
   Users,
   Video,
 } from "lucide-react";
 import { api } from "../api/client";
+import TranscriptImportPanel from "../components/meetings/TranscriptImportPanel";
 import AlertBanner from "../components/ui/AlertBanner";
 import EmptyState from "../components/ui/EmptyState";
 import { formatDateTime } from "../utils/format";
@@ -22,100 +23,127 @@ import { formatDateTime } from "../utils/format";
 export default function GoogleMeetPage() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
+  const handledParamsRef = useRef(false);
 
   const [statusInfo, setStatusInfo] = useState(null);
   const [meetings, setMeetings] = useState([]);
   const [calendarEvents, setCalendarEvents] = useState([]);
   const [projects, setProjects] = useState([]);
+  const [clients, setClients] = useState([]);
   const [selectedMeeting, setSelectedMeeting] = useState(null);
   const [targetProjectId, setTargetProjectId] = useState("");
   const [customTitle, setCustomTitle] = useState("");
+  const [prefillMeeting, setPrefillMeeting] = useState(null);
 
   const [loadingStatus, setLoadingStatus] = useState(true);
   const [connecting, setConnecting] = useState(false);
   const [authFailed, setAuthFailed] = useState(false);
-  const [loadingMeetings, setLoadingMeetings] = useState(false);
+  const [loadingCalendar, setLoadingCalendar] = useState(false);
+  const [checkingNativeMeet, setCheckingNativeMeet] = useState(false);
+  const [nativeMeetChecked, setNativeMeetChecked] = useState(false);
   const [importing, setImporting] = useState(false);
   const [error, setError] = useState("");
-  const [meetWarning, setMeetWarning] = useState("");
+  const [meetNotice, setMeetNotice] = useState("");
   const [notice, setNotice] = useState("");
 
-  const loadMeetingsAndProjects = useCallback(async () => {
-    setLoadingMeetings(true);
-    setError("");
-    setMeetWarning("");
+  const loadCalendarAndWorkspace = useCallback(async () => {
+    setLoadingCalendar(true);
     try {
-      const [meetResult, calResult, projResult] = await Promise.allSettled([
-        api.listGoogleMeetings(),
+      const [calResult, projResult, clientResult] = await Promise.allSettled([
         api.listGoogleCalendarEvents(),
         api.listProjects(),
+        api.listClients(),
       ]);
-
-      if (meetResult.status === "fulfilled") {
-        setMeetings(meetResult.value.meetings || []);
-      } else {
-        setMeetings([]);
-        setMeetWarning(
-          `Meet transcript API: ${meetResult.reason?.message || "Unavailable for this account."}`
-        );
-      }
 
       if (calResult.status === "fulfilled") {
         setCalendarEvents(calResult.value.events || []);
       } else {
         setCalendarEvents([]);
-        const calMsg = calResult.reason?.message || "Unable to fetch Calendar events.";
-        if (calMsg.toLowerCase().includes("permission")) {
-          setMeetWarning((prev) => (prev ? `${prev} | ${calMsg}` : calMsg));
-        } else {
-          setError(calMsg);
-        }
+        setError(calResult.reason?.message || "Unable to fetch Calendar events.");
       }
 
       if (projResult.status === "fulfilled") {
-        const projList = projResult.value || [];
-        setProjects(projList);
-        if (projList.length > 0) {
-          setTargetProjectId((prev) => prev || String(projList[0].id));
+        const list = projResult.value || [];
+        setProjects(list);
+        if (list.length > 0) {
+          setTargetProjectId((prev) => prev || String(list[0].id));
         }
       }
+      if (clientResult.status === "fulfilled") {
+        setClients(clientResult.value || []);
+      }
     } finally {
-      setLoadingMeetings(false);
+      setLoadingCalendar(false);
     }
   }, []);
 
   const loadStatus = useCallback(async () => {
     setLoadingStatus(true);
     try {
-      const st = await api.getGoogleMeetStatus();
+      const [st, projList, clientList] = await Promise.all([
+        api.getGoogleMeetStatus(),
+        api.listProjects().catch(() => []),
+        api.listClients().catch(() => []),
+      ]);
       setStatusInfo(st);
+      setProjects(projList || []);
+      setClients(clientList || []);
+      if (projList?.length > 0) {
+        setTargetProjectId((prev) => prev || String(projList[0].id));
+      }
       if (st.connected) {
         setAuthFailed(false);
-        await loadMeetingsAndProjects();
-      } else {
-        const projList = await api.listProjects();
-        setProjects(projList || []);
+        await loadCalendarAndWorkspace();
       }
     } catch (err) {
       setError(err.message || "Could not check Google Meet integration status.");
     } finally {
       setLoadingStatus(false);
     }
-  }, [loadMeetingsAndProjects]);
+  }, [loadCalendarAndWorkspace]);
+
+  // Explicit on-demand native Meet transcript check (never retried automatically for free Gmail accounts).
+  async function handleCheckNativeTranscripts() {
+    setCheckingNativeMeet(true);
+    setError("");
+    setMeetNotice("");
+    try {
+      const res = await api.listGoogleMeetings();
+      const list = res.meetings || [];
+      setMeetings(list);
+      setNativeMeetChecked(true);
+      if (list.length === 0) {
+        setMeetNotice(
+          "No accessible native Google Meet transcripts were returned for this account. Free personal Gmail accounts do not include native Meet recording/transcription — use Manual Transcript Import below."
+        );
+      }
+    } catch (err) {
+      setMeetings([]);
+      setNativeMeetChecked(true);
+      setMeetNotice(
+        `Native Meet transcript API returned no accessible transcripts (${err.message || "Permission or Workspace plan required"}). Native Meet transcription depends on the meeting host's eligible Google Workspace subscription — use Manual Transcript Import below.`
+      );
+    } finally {
+      setCheckingNativeMeet(false);
+    }
+  }
 
   useEffect(() => {
-    const oauthError = searchParams.get("oauth_error");
-    const connected = searchParams.get("connected");
-    if (oauthError) {
-      setAuthFailed(true);
-      setError(`Authentication failed: ${oauthError}`);
-      setSearchParams({}, { replace: true });
-    } else if (connected === "1") {
-      setAuthFailed(false);
-      setNotice("Google Workspace account connected successfully.");
-      setSearchParams({}, { replace: true });
+    if (!handledParamsRef.current) {
+      handledParamsRef.current = true;
+      const oauthError = searchParams.get("oauth_error");
+      const connected = searchParams.get("connected");
+      if (oauthError) {
+        setAuthFailed(true);
+        setError(`Authentication failed: ${oauthError}`);
+        setSearchParams({}, { replace: true });
+      } else if (connected === "1") {
+        setAuthFailed(false);
+        setNotice("Google Workspace account connected successfully.");
+        setSearchParams({}, { replace: true });
+      }
+      loadStatus();
     }
-    loadStatus();
   }, [loadStatus, searchParams, setSearchParams]);
 
   async function handleConnect() {
@@ -124,6 +152,9 @@ export default function GoogleMeetPage() {
     setConnecting(true);
     try {
       const { auth_url } = await api.getGoogleMeetAuthUrl();
+      if (!auth_url) {
+        throw new Error("Server returned an empty Google authorization URL.");
+      }
       window.location.href = auth_url;
     } catch (err) {
       setConnecting(false);
@@ -134,13 +165,14 @@ export default function GoogleMeetPage() {
 
   async function handleDisconnect() {
     setError("");
-    setMeetWarning("");
+    setMeetNotice("");
     setNotice("");
     try {
       await api.disconnectGoogleMeet();
       setMeetings([]);
       setCalendarEvents([]);
       setSelectedMeeting(null);
+      setNativeMeetChecked(false);
       setAuthFailed(false);
       setNotice("Disconnected Google Account.");
       await loadStatus();
@@ -149,7 +181,7 @@ export default function GoogleMeetPage() {
     }
   }
 
-  async function handleImport() {
+  async function handleImportNative() {
     if (!selectedMeeting || !targetProjectId) return;
     setImporting(true);
     setError("");
@@ -174,7 +206,17 @@ export default function GoogleMeetPage() {
     }
   }
 
-  // Determine exact human-readable status label
+  function handlePrefillFromEvent(ev) {
+    setPrefillMeeting({
+      summary: ev.summary || "Google Meet Call",
+      date: ev.start_time ? ev.start_time.slice(0, 10) : "",
+      ref: ev.event_id || ev.meeting_code || "",
+      participants: (ev.attendees || []).join(", "),
+    });
+    const el = document.getElementById("manual-transcript-import");
+    if (el) el.scrollIntoView({ behavior: "smooth" });
+  }
+
   let connectionLabel = "Checking...";
   let badgeStyle = "bg-slate-400/20 text-slate-200 ring-slate-300/30";
   if (!loadingStatus) {
@@ -197,34 +239,33 @@ export default function GoogleMeetPage() {
   }
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6">
+    <div className="mx-auto max-w-6xl space-y-6">
       {notice && (
-        <AlertBanner
-          variant="success"
-          message={notice}
-          onDismiss={() => setNotice("")}
-        />
+        <AlertBanner variant="success" message={notice} onDismiss={() => setNotice("")} />
       )}
       {error && (
         <AlertBanner
           variant="error"
-          title="Google Meet Integration"
+          title="Meetings & Google Meet"
           message={error}
           onDismiss={() => setError("")}
         />
       )}
-      {meetWarning && (
-        <AlertBanner
-          variant="info"
-          title="Transcript Access Notice"
-          message={meetWarning}
-          onDismiss={() => setMeetWarning("")}
-        />
-      )}
 
-      {/* Connection card */}
+      {/* Honest Gmail vs Workspace notice */}
+      <div className="flex items-start gap-3 rounded-2xl border border-sky-200 bg-sky-50/80 p-4 text-xs leading-relaxed text-sky-950">
+        <Info className="mt-0.5 h-4 w-4 shrink-0 text-sky-700" />
+        <div>
+          <p className="font-bold">Personal Gmail &amp; Google Meet Transcription Availability</p>
+          <p className="mt-0.5 text-sky-900">
+            Native Google Meet transcription depends on the meeting host&apos;s eligible Google Workspace subscription. Free personal Gmail accounts do not include native Meet recording or transcription. Calendar sync remains active below, and you can import any <code>.txt</code>, <code>.docx</code>, or <code>.vtt</code> transcript manually without upgrading.
+          </p>
+        </div>
+      </div>
+
+      {/* Google Connection Card */}
       <div className="surface-card overflow-hidden">
-        <div className="flex flex-col gap-5 border-b border-slate-100 bg-gradient-to-r from-navy-900 to-navy-800 p-6 text-white sm:flex-row sm:items-center sm:justify-between sm:p-7">
+        <div className="flex flex-col gap-5 border-b border-slate-100 bg-gradient-to-r from-navy-900 to-navy-800 p-6 text-white sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-start gap-4">
             <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-white/10 text-brand-200 ring-1 ring-white/15">
               <Video className="h-6 w-6" />
@@ -251,12 +292,10 @@ export default function GoogleMeetPage() {
                 )}
               </div>
               <h2 className="mt-2 text-xl font-bold tracking-tight">
-                Google Meet &amp; Calendar Integration
+                Meetings &amp; Google Meet Integration
               </h2>
               <p className="mt-1 max-w-2xl text-sm text-slate-300">
-                Connect your Google account via OAuth 2.0 to view Calendar events
-                with Google Meet links and import available post-meeting
-                transcripts into BriefReady.
+                Sync Calendar Meet links, check native Meet transcripts when eligible, or import transcript files manually for Gemini extraction.
               </p>
             </div>
           </div>
@@ -266,14 +305,12 @@ export default function GoogleMeetPage() {
               <>
                 <button
                   type="button"
-                  onClick={loadMeetingsAndProjects}
-                  disabled={loadingMeetings}
+                  onClick={loadCalendarAndWorkspace}
+                  disabled={loadingCalendar}
                   className="inline-flex items-center gap-2 rounded-xl border border-white/20 bg-white/10 px-4 py-2.5 text-sm font-semibold text-white hover:bg-white/20"
                 >
-                  <RefreshCw
-                    className={`h-4 w-4 ${loadingMeetings ? "animate-spin" : ""}`}
-                  />
-                  Refresh Meetings
+                  <RefreshCw className={`h-4 w-4 ${loadingCalendar ? "animate-spin" : ""}`} />
+                  Refresh Calendar
                 </button>
                 <button
                   type="button"
@@ -281,7 +318,7 @@ export default function GoogleMeetPage() {
                   className="inline-flex items-center gap-2 rounded-xl border border-rose-300/30 bg-rose-500/20 px-4 py-2.5 text-sm font-semibold text-rose-100 hover:bg-rose-500/30"
                 >
                   <LogOut className="h-4 w-4" />
-                  Disconnect Google Account
+                  Disconnect
                 </button>
               </>
             ) : (
@@ -305,47 +342,39 @@ export default function GoogleMeetPage() {
         <div className="space-y-6 p-6">
           {!loadingStatus && statusInfo && !statusInfo.configured && (
             <div className="rounded-2xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-900">
-              <p className="font-bold">
-                Google OAuth credentials are not configured yet
-              </p>
-              <p className="mt-1 text-xs leading-relaxed">
-                Add the following variables to <code>backend/.env</code> and
-                restart the FastAPI server to enable live Google Workspace OAuth:
-              </p>
-              <div className="mt-3 flex flex-wrap gap-2">
-                {statusInfo.missing_env_vars.map((envVar) => (
-                  <code
-                    key={envVar}
-                    className="rounded-lg border border-amber-300 bg-white px-2.5 py-1 text-xs font-semibold text-amber-900"
-                  >
-                    {envVar}
-                  </code>
-                ))}
-              </div>
-              <p className="mt-2 text-xs text-amber-800">
-                Authorized redirect URI:{" "}
-                <code className="font-semibold">{statusInfo.redirect_uri}</code>
+              <p className="font-bold">Google OAuth credentials are not configured yet</p>
+              <p className="mt-1 text-xs">
+                Add <code>GOOGLE_CLIENT_ID</code> and <code>GOOGLE_CLIENT_SECRET</code> to <code>backend/.env</code>. Manual transcript import below works immediately without Google OAuth.
               </p>
             </div>
           )}
 
           {statusInfo?.connected && (
             <>
-              {/* Google Calendar Events with Meet Links */}
+              {/* Google Calendar Events */}
               <section className="space-y-3">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <h3 className="text-sm font-bold uppercase tracking-wider text-navy-500">
                     Google Calendar Events with Meet Links ({calendarEvents.length})
                   </h3>
+                  <button
+                    type="button"
+                    onClick={handleCheckNativeTranscripts}
+                    disabled={checkingNativeMeet}
+                    className="btn-secondary px-3 py-1.5 text-xs"
+                  >
+                    <RefreshCw className={`h-3.5 w-3.5 ${checkingNativeMeet ? "animate-spin" : ""}`} />
+                    {checkingNativeMeet ? "Checking API..." : "Check Native Meet Transcripts"}
+                  </button>
                 </div>
 
-                {loadingMeetings ? (
+                {loadingCalendar ? (
                   <div className="h-24 animate-pulse rounded-xl bg-slate-100" />
                 ) : calendarEvents.length === 0 ? (
                   <EmptyState
                     icon={Calendar}
                     title="No Calendar events with Google Meet links found"
-                    description="No upcoming or recent (last 60 days) Google Calendar events with a Meet link were returned for this account."
+                    description="No upcoming or recent (last 60 days) Google Calendar events with a Meet link were returned."
                   />
                 ) : (
                   <div className="grid gap-3 sm:grid-cols-2">
@@ -368,51 +397,50 @@ export default function GoogleMeetPage() {
                         {ev.attendees?.length > 0 && (
                           <p className="mt-1.5 flex items-center gap-1 text-xs text-slate-500">
                             <Users className="h-3.5 w-3.5 shrink-0" />
-                            <span className="truncate">
-                              {ev.attendees.join(", ")}
-                            </span>
+                            <span className="truncate">{ev.attendees.join(", ")}</span>
                           </p>
                         )}
-                        <a
-                          href={ev.meet_link}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="mt-2.5 inline-flex items-center gap-1 text-xs font-semibold text-brand-700 hover:underline"
-                        >
-                          <ExternalLink className="h-3 w-3" />
-                          {ev.meet_link}
-                        </a>
+                        <div className="mt-3 flex flex-wrap items-center gap-3">
+                          <a
+                            href={ev.meet_link}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1 text-xs font-semibold text-brand-700 hover:underline"
+                          >
+                            <ExternalLink className="h-3 w-3" />
+                            Open Meet
+                          </a>
+                          <button
+                            type="button"
+                            onClick={() => handlePrefillFromEvent(ev)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-brand-200 bg-brand-50 px-2.5 py-1 text-xs font-semibold text-brand-700 hover:bg-brand-100"
+                          >
+                            <Upload className="h-3 w-3" />
+                            Import Transcript
+                          </button>
+                        </div>
                       </div>
                     ))}
                   </div>
                 )}
               </section>
 
-              <hr className="border-slate-100" />
+              {meetNotice && (
+                <AlertBanner
+                  variant="info"
+                  title="Native Meet Transcript Status"
+                  message={meetNotice}
+                  onDismiss={() => setMeetNotice("")}
+                />
+              )}
 
-              {/* Completed Meet Records & Transcripts */}
-              <div className="grid gap-6 lg:grid-cols-3">
-                <div className="space-y-3 lg:col-span-2">
-                  <h3 className="text-sm font-bold uppercase tracking-wider text-navy-500">
-                    Completed Meetings &amp; Transcripts ({meetings.length})
-                  </h3>
-
-                  {loadingMeetings ? (
-                    <div className="space-y-3">
-                      {[1, 2].map((i) => (
-                        <div
-                          key={i}
-                          className="h-20 animate-pulse rounded-xl bg-slate-100"
-                        />
-                      ))}
-                    </div>
-                  ) : meetings.length === 0 ? (
-                    <EmptyState
-                      icon={Video}
-                      title="No Meet REST API transcripts available"
-                      description="No completed Google Meet conference records with accessible transcripts were returned. Transcripts require Google Workspace Meet recording/transcription permissions."
-                    />
-                  ) : (
+              {/* Native Meet Transcript API Results (only shown after user check or if available) */}
+              {nativeMeetChecked && meetings.length > 0 && (
+                <section className="grid gap-6 border-t border-slate-100 pt-5 lg:grid-cols-3">
+                  <div className="space-y-3 lg:col-span-2">
+                    <h3 className="text-sm font-bold uppercase tracking-wider text-navy-500">
+                      Native Google Meet Transcripts ({meetings.length})
+                    </h3>
                     <div className="space-y-3">
                       {meetings.map((meeting) => {
                         const isSelected =
@@ -423,8 +451,7 @@ export default function GoogleMeetPage() {
                             key={meeting.conference_record_name}
                             type="button"
                             onClick={() =>
-                              meeting.transcript_available &&
-                              setSelectedMeeting(meeting)
+                              meeting.transcript_available && setSelectedMeeting(meeting)
                             }
                             disabled={!meeting.transcript_available}
                             className={`w-full rounded-2xl border p-4 text-left transition-all ${
@@ -460,28 +487,19 @@ export default function GoogleMeetPage() {
                         );
                       })}
                     </div>
-                  )}
-                </div>
+                  </div>
 
-                {/* Import panel */}
-                <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-5">
-                  <h3 className="text-sm font-bold text-navy-900">
-                    Import Selected Transcript
-                  </h3>
-                  {!selectedMeeting ? (
-                    <p className="mt-2 text-xs leading-relaxed text-slate-500">
-                      Select a completed meeting with an available transcript on
-                      the left to import it into a BriefReady project and run AI
-                      requirement extraction.
-                    </p>
-                  ) : (
-                    <div className="mt-4 space-y-4">
-                      <div>
-                        <label htmlFor="meet-project" className="form-label">
-                          Target Project
-                        </label>
+                  <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-5">
+                    <h3 className="text-sm font-bold text-navy-900">
+                      Import Native Transcript
+                    </h3>
+                    {!selectedMeeting ? (
+                      <p className="mt-2 text-xs text-slate-500">
+                        Select a meeting with an available transcript on the left.
+                      </p>
+                    ) : (
+                      <div className="mt-4 space-y-3">
                         <select
-                          id="meet-project"
                           value={targetProjectId}
                           onChange={(e) => setTargetProjectId(e.target.value)}
                           className="form-input"
@@ -492,58 +510,39 @@ export default function GoogleMeetPage() {
                             </option>
                           ))}
                         </select>
-                      </div>
-
-                      <div>
-                        <label htmlFor="meet-title" className="form-label">
-                          Source Title (optional)
-                        </label>
                         <input
-                          id="meet-title"
                           type="text"
                           value={customTitle}
                           onChange={(e) => setCustomTitle(e.target.value)}
-                          placeholder="e.g., Client Discovery Call"
+                          placeholder="Source title (optional)"
                           className="form-input"
                         />
+                        <button
+                          type="button"
+                          onClick={handleImportNative}
+                          disabled={importing || !targetProjectId}
+                          className="btn-primary w-full"
+                        >
+                          <Download className="h-4 w-4" />
+                          {importing ? "Importing..." : "Import & Extract"}
+                        </button>
                       </div>
-
-                      <button
-                        type="button"
-                        onClick={handleImport}
-                        disabled={importing || !targetProjectId}
-                        className="btn-primary w-full"
-                      >
-                        <Download className="h-4 w-4" />
-                        {importing
-                          ? "Importing & Analyzing..."
-                          : "Import & Extract"}
-                      </button>
-                    </div>
-                  )}
-                </div>
-              </div>
+                    )}
+                  </div>
+                </section>
+              )}
             </>
           )}
 
-          {/* Fallback to Manual Conversation Input */}
-          <div className="flex flex-col items-start justify-between gap-4 rounded-2xl border border-brand-200/70 bg-brand-50/60 p-5 sm:flex-row sm:items-center">
-            <div>
-              <p className="text-sm font-bold text-navy-900">
-                Manual Conversation Input Fallback
-              </p>
-              <p className="mt-0.5 text-xs text-slate-600">
-                If a meeting has no Google Meet transcript or OAuth is not yet
-                configured, paste the conversation manually — it runs through
-                the exact same AI extraction engine.
-              </p>
-            </div>
-            <Link to="/conversations/new" className="btn-primary shrink-0">
-              <MessageSquareText className="h-4 w-4" />
-              Paste Conversation
-              <ArrowRight className="h-4 w-4" />
-            </Link>
-          </div>
+          <hr className="border-slate-100" />
+
+          {/* Manual Transcript Import & Approval Queue */}
+          <TranscriptImportPanel
+            projects={projects}
+            clients={clients}
+            prefillMeeting={prefillMeeting}
+            onClearPrefill={() => setPrefillMeeting(null)}
+          />
         </div>
       </div>
     </div>
