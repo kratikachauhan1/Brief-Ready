@@ -1,7 +1,10 @@
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 
 from app.api.router import api_router
 from app.core.config import settings
@@ -43,12 +46,31 @@ app.add_middleware(
 
 app.include_router(api_router)
 
+FRONTEND_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
+if FRONTEND_DIST.is_dir():
+    app.mount("/assets", StaticFiles(directory=FRONTEND_DIST / "assets"), name="assets")
+
 
 @app.get("/")
 def root():
+    if (FRONTEND_DIST / "index.html").is_file():
+        return FileResponse(FRONTEND_DIST / "index.html")
     return {
         "name": settings.app_name,
         "version": settings.app_version,
         "docs": "/docs",
         "health": "/api/health",
     }
+
+
+if FRONTEND_DIST.is_dir():
+    @app.get("/{path:path}", include_in_schema=False)
+    def frontend_page(path: str):
+        from fastapi import HTTPException
+
+        if path.startswith("api/"):
+            raise HTTPException(status_code=404)
+        candidate = (FRONTEND_DIST / path).resolve()
+        if candidate.is_relative_to(FRONTEND_DIST.resolve()) and candidate.is_file():
+            return FileResponse(candidate)
+        return FileResponse(FRONTEND_DIST / "index.html")
