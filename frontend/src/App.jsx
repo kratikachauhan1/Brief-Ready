@@ -10,6 +10,7 @@ import CreateProjectPage from "./pages/CreateProjectPage";
 import DashboardPage from "./pages/DashboardPage";
 import ExtensionGuidePage from "./pages/ExtensionGuidePage";
 import GoogleMeetPage from "./pages/GoogleMeetPage";
+import HomePage from "./pages/HomePage";
 import MeetingDetailPage from "./pages/MeetingDetailPage";
 import MeetingsPage from "./pages/MeetingsPage";
 import PrivacyPolicyPage from "./pages/PrivacyPolicyPage";
@@ -20,7 +21,7 @@ import TasksPage from "./pages/TasksPage";
 
 const PAGE_META = [
   {
-    match: (path) => path === "/",
+    match: (path) => path === "/overview",
     title: "Overview",
     subtitle: "Active projects, upcoming meetings, deadlines, and pending work",
   },
@@ -47,7 +48,7 @@ const PAGE_META = [
   {
     match: (path) => path.startsWith("/projects/"),
     title: "Project",
-    subtitle: "Overview, brief, requirements, tasks, milestones, feedback, and meetings",
+    subtitle: "Requirements, client questions, checklist, brief, and delivery",
   },
   {
     match: (path) => path === "/tasks",
@@ -91,7 +92,7 @@ const PAGE_META = [
   },
 ];
 
-export default function App() {
+function WorkspaceShell() {
   const location = useLocation();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [health, setHealth] = useState(null);
@@ -131,10 +132,10 @@ export default function App() {
           healthLoading={healthLoading}
         />
 
-        <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 lg:px-8">
+        <main key={location.pathname} className="animate-fade-up mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 lg:px-8">
           <Routes>
-            <Route path="/" element={<DashboardPage health={health} />} />
-            <Route path="/dashboard" element={<Navigate to="/" replace />} />
+            <Route path="/overview" element={<DashboardPage health={health} />} />
+            <Route path="/dashboard" element={<Navigate to="/overview" replace />} />
             <Route path="/clients" element={<ClientsPage />} />
             <Route path="/clients/:clientId" element={<ClientDetailPage />} />
             <Route path="/projects" element={<ProjectsPage />} />
@@ -153,10 +154,21 @@ export default function App() {
               path="/settings"
               element={<SettingsPage health={health} onRefreshHealth={checkHealth} />}
             />
-            <Route path="*" element={<Navigate to="/" replace />} />
+            <Route path="*" element={<Navigate to="/overview" replace />} />
           </Routes>
         </main>
       </div>
     </div>
+  );
+}
+
+export default function App() {
+  return (
+    <Routes>
+      {/* Public Home Page: Topbar ONLY (no workspace sidebar) */}
+      <Route path="/" element={<HomePage />} />
+      {/* Active Workspace App: Sidebar = workspace navigation, Topbar = current page context */}
+      <Route path="/*" element={<WorkspaceShell />} />
+    </Routes>
   );
 }

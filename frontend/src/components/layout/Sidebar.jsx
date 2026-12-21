@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 
 const WORKSPACE_ITEMS = [
-  { to: "/", label: "Overview", icon: LayoutGrid, end: true },
+  { to: "/overview", label: "Overview", icon: LayoutGrid, end: true },
   { to: "/clients", label: "Clients", icon: Users },
   { to: "/projects", label: "Projects", icon: FolderKanban },
   { to: "/tasks", label: "Tasks", icon: CheckSquare },
@@ -71,7 +71,7 @@ export default function Sidebar({ open, onClose }) {
       )}
 
       <aside
-        className={`fixed inset-y-0 left-0 z-40 flex w-56 flex-col border-r border-zinc-200 bg-[#fbfbfc] transition-transform duration-150 ease-out lg:static lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-40 flex w-56 flex-col border-r border-zinc-200 bg-sidebar transition-transform duration-200 ease-out lg:static lg:translate-x-0 ${
           open ? "translate-x-0" : "-translate-x-full"
         }`}
       >
@@ -79,9 +79,10 @@ export default function Sidebar({ open, onClose }) {
           <NavLink
             to="/"
             onClick={onClose}
+            title="Go to BriefReady Home Page"
             className="flex items-center gap-2 focus:outline-none"
           >
-            <div className="flex h-6 w-6 items-center justify-center rounded-md bg-navy-900 text-white">
+            <div className="flex h-6 w-6 items-center justify-center rounded-md bg-navy-900 text-[#f4f5f7]">
               <FileText className="h-3.5 w-3.5" />
             </div>
             <span className="text-[14px] font-semibold tracking-tight text-navy-900">

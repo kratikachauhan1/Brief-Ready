@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import {
   Activity,
   ArrowLeft,
+  ArrowRight,
   Building2,
   Calendar,
   CalendarClock,
@@ -17,6 +18,7 @@ import {
   MessageSquareText,
   MessageSquareWarning,
   Plus,
+  Quote,
   Save,
   Sparkles,
   Trash2,
@@ -61,8 +63,8 @@ export default function ProjectDetailPage() {
   const [links, setLinks] = useState([]);
   const [activity, setActivity] = useState([]);
 
-  const [activeTab, setActiveTab] = useState("overview");
-  const [reqSubTab, setReqSubTab] = useState("sources");
+  // Single flat section state — every freelancer tool is 1 click away (zero nested sub-tabs)
+  const [activeSection, setActiveSection] = useState("overview");
   const [showAddForm, setShowAddForm] = useState(false);
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const [googleStatus, setGoogleStatus] = useState(null);
@@ -166,8 +168,7 @@ export default function ProjectDetailPage() {
       setShowAddForm(false);
       if (saved.analysis?.status === "completed") {
         setBanner(`Source saved. ${saved.analysis.message}`);
-        setActiveTab("requirements");
-        setReqSubTab("review");
+        setActiveSection("review");
       } else if (saved.analysis?.status === "skipped") {
         setBanner(`Source saved. ${saved.analysis.message}`);
       } else if (saved.analysis?.status === "failed") {
@@ -191,8 +192,7 @@ export default function ProjectDetailPage() {
       const result = await api.analyzeSource(project.id, sourceId);
       if (result.status === "completed") {
         setBanner(result.message);
-        setActiveTab("requirements");
-        setReqSubTab("review");
+        setActiveSection("review");
       } else if (result.status === "skipped") {
         setBanner(result.message);
       } else {
@@ -229,8 +229,8 @@ export default function ProjectDetailPage() {
   if (loading) {
     return (
       <div className="space-y-4">
-        <div className="h-32 animate-pulse rounded-2xl bg-slate-100" />
-        <div className="h-64 animate-pulse rounded-2xl bg-slate-100" />
+        <div className="h-24 animate-pulse rounded-lg bg-zinc-200/60" />
+        <div className="h-72 animate-pulse rounded-lg bg-zinc-200/60" />
       </div>
     );
   }
@@ -242,8 +242,8 @@ export default function ProjectDetailPage() {
         title="Project unavailable"
         description={error || "This project could not be loaded."}
         action={
-          <Link to="/projects" className="btn-primary">
-            <ArrowLeft className="h-4 w-4" />
+          <Link to="/projects" className="btn-primary text-xs">
+            <ArrowLeft className="h-3.5 w-3.5" />
             Back to Projects
           </Link>
         }
@@ -259,35 +259,64 @@ export default function ProjectDetailPage() {
       requirementTitle: req.title,
     }))
   );
+  const openQuestionsCount = (project.questions || []).filter((q) => q.status === "open").length;
+  const conflictCount = project.requirements.filter((r) => r.has_conflict && !r.conflict_resolved).length;
+  const missingCount = project.requirements.filter((r) => r.is_missing_info).length;
 
-  const mainTabs = [
-    { id: "overview", label: "Overview", icon: LayoutDashboard },
-    { id: "requirements", label: "Requirements & Brief", count: project.requirements.length, icon: FileText },
-    { id: "tasks", label: "Tasks", count: tasks.length, icon: CheckSquare },
-    { id: "milestones", label: "Milestones", count: milestones.length, icon: Flag },
-    { id: "feedback", label: "Client Feedback", count: feedbackItems.length, icon: MessageSquareWarning },
-    { id: "commitments", label: "Decisions & Commitments", count: commitments.length, icon: Handshake },
-    { id: "links", label: "Docs & Links", count: links.length, icon: Link2 },
-    { id: "activity", label: "Activity", count: activity.length, icon: Activity },
+  // Flat single-level navigation grouped logically — zero nested sub-tabs, zero horizontal clipping
+  const sectionGroups = [
+    {
+      label: "Core Workflow",
+      items: [
+        { id: "overview", label: "Overview", icon: LayoutDashboard },
+        {
+          id: "review",
+          label: "Requirement Review",
+          count: project.requirements.length,
+          alert: conflictCount > 0,
+          icon: CheckSquare,
+        },
+        {
+          id: "questions",
+          label: "Client Questions",
+          count: project.questions?.length || 0,
+          icon: HelpCircle,
+        },
+        { id: "checklist", label: "Checklist", icon: ListChecks },
+        { id: "brief", label: "Project Brief & PDF", icon: FileText },
+      ],
+    },
+    {
+      label: "Conversations",
+      items: [
+        { id: "sources", label: "Sources", count: project.sources.length, icon: MessageSquareText },
+        { id: "evidence", label: "Evidence", count: allEvidence.length, icon: Quote },
+      ],
+    },
+    {
+      label: "Delivery",
+      items: [
+        { id: "tasks", label: "Tasks", count: tasks.length, icon: CheckSquare },
+        { id: "milestones", label: "Milestones", count: milestones.length, icon: Flag },
+        { id: "feedback", label: "Client Feedback", count: feedbackItems.length, icon: MessageSquareWarning },
+        { id: "commitments", label: "Decisions", count: commitments.length, icon: Handshake },
+        { id: "links", label: "Docs & Links", count: links.length, icon: Link2 },
+        { id: "activity", label: "Activity", count: activity.length, icon: Activity },
+      ],
+    },
   ];
 
-  const reqSubTabs = [
-    { id: "sources", label: "Sources", count: project.sources.length, icon: MessageSquareText },
-    { id: "review", label: "Requirement Review", count: project.requirements.length, icon: CheckSquare },
-    { id: "checklist", label: "Checklist", icon: ListChecks },
-    { id: "questions", label: "Client Questions", count: project.questions?.length || 0, icon: HelpCircle },
-    { id: "brief", label: "Project Brief & PDF", icon: FileText },
-    { id: "evidence", label: "Evidence", count: allEvidence.length, icon: Link2 },
-  ];
+  const flatItems = sectionGroups.flatMap((g) => g.items);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
+      {/* Top breadcrumb + actions */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Link
           to="/projects"
-          className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-600 hover:text-navy-900"
+          className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-500 hover:text-navy-900"
         >
-          <ArrowLeft className="h-4 w-4" />
+          <ArrowLeft className="h-3.5 w-3.5" />
           Back to Projects
         </Link>
 
@@ -295,10 +324,10 @@ export default function ProjectDetailPage() {
           <button
             type="button"
             onClick={() => {
-              setActiveTab("overview");
+              setActiveSection("overview");
               setEditingMeta((prev) => !prev);
             }}
-            className="btn-secondary px-3.5 py-2 text-xs"
+            className="btn-secondary px-3 py-1.5 text-xs"
           >
             {editingMeta ? "Close Edit" : "Edit Project"}
           </button>
@@ -306,7 +335,7 @@ export default function ProjectDetailPage() {
             type="button"
             onClick={handleDeleteProject}
             disabled={deleting}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-white px-3.5 py-2 text-xs font-semibold text-rose-600 hover:bg-rose-50 disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-md border border-rose-200 bg-white px-3 py-1.5 text-xs font-medium text-rose-600 transition-colors hover:bg-rose-50 disabled:opacity-50"
           >
             <Trash2 className="h-3.5 w-3.5" />
             {deleting ? "Deleting..." : "Delete"}
@@ -321,42 +350,42 @@ export default function ProjectDetailPage() {
         <AlertBanner variant="error" message={error} onDismiss={() => setError("")} />
       )}
 
-      {/* Workspace Header Card */}
-      <div className="surface-card p-6">
-        <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
-          <div>
-            <div className="flex flex-wrap items-center gap-2.5">
-              <h2 className="text-2xl font-bold tracking-tight text-navy-900">
+      {/* Project Header Card */}
+      <div className="surface-card p-5">
+        <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-xl font-semibold tracking-tight text-navy-900">
                 {project.name}
               </h2>
               <StatusBadge status={project.status} />
-              <span className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${prMeta.classes}`}>
+              <span className={`rounded-md border px-2 py-0.5 text-[11px] font-medium ${prMeta.classes}`}>
                 {prMeta.label} Priority
               </span>
             </div>
 
-            <div className="mt-2 flex flex-wrap items-center gap-4 text-xs text-slate-600">
-              <span className="font-semibold text-brand-700">{project.project_type}</span>
+            <div className="mt-1.5 flex flex-wrap items-center gap-x-3.5 gap-y-1 text-xs text-zinc-500">
+              <span className="font-medium text-brand-700">{project.project_type}</span>
               {project.client_id ? (
                 <Link
                   to={`/clients/${project.client_id}`}
-                  className="inline-flex items-center gap-1 font-semibold text-navy-800 hover:text-brand-700"
+                  className="inline-flex items-center gap-1 font-medium text-zinc-700 hover:text-brand-700"
                 >
-                  <Building2 className="h-3.5 w-3.5 text-slate-400" />
+                  <Building2 className="h-3.5 w-3.5 text-zinc-400" />
                   {project.client_name}
                 </Link>
               ) : (
-                <span className="text-slate-400">No client linked</span>
+                <span className="text-zinc-400">No client linked</span>
               )}
               {project.target_end_date && (
-                <span className="inline-flex items-center gap-1">
-                  <Calendar className="h-3.5 w-3.5 text-slate-400" />
+                <span className="inline-flex items-center gap-1 tabular-nums">
+                  <Calendar className="h-3.5 w-3.5 text-zinc-400" />
                   Target: {formatDate(project.target_end_date)}
                 </span>
               )}
               {project.budget !== null && project.budget !== undefined && (
-                <span className="font-semibold text-navy-800">
-                  Budget: {project.currency} {Number(project.budget).toLocaleString()}
+                <span className="font-medium tabular-nums text-zinc-700">
+                  {project.currency} {Number(project.budget).toLocaleString()}
                 </span>
               )}
             </div>
@@ -366,21 +395,20 @@ export default function ProjectDetailPage() {
             <button
               type="button"
               onClick={() => setScheduleOpen(true)}
-              className="btn-secondary"
+              className="btn-secondary px-3 py-1.5 text-xs"
             >
-              <CalendarClock className="h-4 w-4 text-brand-600" />
+              <CalendarClock className="h-3.5 w-3.5 text-zinc-500" />
               Schedule Meeting
             </button>
             <button
               type="button"
               onClick={() => {
-                setActiveTab("requirements");
-                setReqSubTab("sources");
-                setShowAddForm((prev) => !prev);
+                setActiveSection("sources");
+                setShowAddForm(true);
               }}
-              className="btn-primary"
+              className="btn-primary px-3 py-1.5 text-xs"
             >
-              <Plus className="h-4 w-4" />
+              <Plus className="h-3.5 w-3.5" />
               Add Conversation
             </button>
           </div>
@@ -403,46 +431,94 @@ export default function ProjectDetailPage() {
         }}
       />
 
-      {/* Main Project Workspace Tabs */}
-      <div className="surface-card overflow-hidden">
-        <div className="flex overflow-x-auto border-b border-slate-100 px-3">
-          {mainTabs.map(({ id, label, count, icon: Icon }) => {
-            const active = activeTab === id;
-            return (
-              <button
-                key={id}
-                type="button"
-                onClick={() => setActiveTab(id)}
-                className={`inline-flex shrink-0 items-center gap-2 border-b-2 px-3.5 py-3.5 text-xs font-bold transition-colors sm:text-sm ${
-                  active
-                    ? "border-brand-600 text-brand-700"
-                    : "border-transparent text-slate-500 hover:text-navy-900"
-                }`}
-              >
-                <Icon className="h-4 w-4" />
-                {label}
-                {typeof count === "number" && (
-                  <span
-                    className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
-                      active ? "bg-brand-100 text-brand-700" : "bg-slate-100 text-slate-600"
-                    }`}
-                  >
-                    {count}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </div>
+      {/* Mobile wrapping pills (no horizontal scrollbar!) */}
+      <div className="flex flex-wrap gap-1.5 lg:hidden">
+        {flatItems.map(({ id, label, count, icon: Icon }) => {
+          const active = activeSection === id;
+          return (
+            <button
+              key={id}
+              type="button"
+              onClick={() => setActiveSection(id)}
+              className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                active
+                  ? "border-navy-900 bg-navy-900 text-white"
+                  : "border-zinc-200 bg-white text-zinc-600 hover:bg-zinc-50"
+              }`}
+            >
+              <Icon className="h-3.5 w-3.5" />
+              {label}
+              {typeof count === "number" && (
+                <span className={active ? "text-zinc-300" : "text-zinc-400"}>{count}</span>
+              )}
+            </button>
+          );
+        })}
+      </div>
 
-        <div className="space-y-6 p-6">
-          {/* 1. OVERVIEW */}
-          {activeTab === "overview" && (
+      {/* Desktop 2-column layout: clean vertical section rail + main workspace content */}
+      <div className="flex flex-col gap-5 lg:flex-row lg:items-start">
+        <aside className="hidden w-52 shrink-0 lg:block">
+          <div className="surface-card sticky top-20 p-2">
+            {sectionGroups.map((group, gIdx) => (
+              <div key={group.label} className={gIdx > 0 ? "mt-3 border-t border-zinc-100 pt-3" : ""}>
+                <p className="mb-1 px-2.5 text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
+                  {group.label}
+                </p>
+                <div className="space-y-0.5">
+                  {group.items.map(({ id, label, count, alert, icon: Icon }) => {
+                    const active = activeSection === id;
+                    return (
+                      <button
+                        key={id}
+                        type="button"
+                        onClick={() => setActiveSection(id)}
+                        className={`flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-[12.5px] font-medium transition-colors ${
+                          active
+                            ? "bg-zinc-100 text-navy-900"
+                            : "text-zinc-600 hover:bg-zinc-50 hover:text-navy-900"
+                        }`}
+                      >
+                        <span className="flex min-w-0 items-center gap-2">
+                          <Icon
+                            className={`h-3.5 w-3.5 shrink-0 ${
+                              active ? "text-brand-600" : "text-zinc-400"
+                            }`}
+                          />
+                          <span className="truncate">{label}</span>
+                        </span>
+                        {typeof count === "number" && (
+                          <span
+                            className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium tabular-nums ${
+                              alert
+                                ? "bg-rose-50 text-rose-700"
+                                : active
+                                ? "bg-white text-zinc-700"
+                                : "text-zinc-400"
+                            }`}
+                          >
+                            {count}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+          </div>
+        </aside>
+
+        {/* Active Section Body */}
+        <div className="surface-card min-w-0 flex-1 p-5 sm:p-6">
+          <div key={activeSection} className="animate-fade-up">
+          {/* OVERVIEW */}
+          {activeSection === "overview" && (
             <div className="space-y-6">
               {editingMeta && (
                 <form
                   onSubmit={handleSaveMeta}
-                  className="grid gap-3 rounded-2xl border border-brand-200 bg-brand-50/40 p-5 sm:grid-cols-2 lg:grid-cols-4"
+                  className="grid gap-3 rounded-lg border border-zinc-200 bg-zinc-50/70 p-4 sm:grid-cols-2 lg:grid-cols-4"
                 >
                   <div className="sm:col-span-2">
                     <label className="form-label">Project Name *</label>
@@ -511,9 +587,7 @@ export default function ProjectDetailPage() {
                       type="date"
                       className="form-input"
                       value={metaForm.target_end_date}
-                      onChange={(e) =>
-                        setMetaForm({ ...metaForm, target_end_date: e.target.value })
-                      }
+                      onChange={(e) => setMetaForm({ ...metaForm, target_end_date: e.target.value })}
                     />
                   </div>
                   <div>
@@ -533,9 +607,7 @@ export default function ProjectDetailPage() {
                       rows={2}
                       className="form-input"
                       value={metaForm.description}
-                      onChange={(e) =>
-                        setMetaForm({ ...metaForm, description: e.target.value })
-                      }
+                      onChange={(e) => setMetaForm({ ...metaForm, description: e.target.value })}
                     />
                   </div>
                   <div className="flex justify-end gap-2 sm:col-span-2 lg:col-span-4">
@@ -546,7 +618,7 @@ export default function ProjectDetailPage() {
                     >
                       Cancel
                     </button>
-                    <button type="submit" disabled={savingMeta} className="btn-primary px-4 py-1.5 text-xs">
+                    <button type="submit" disabled={savingMeta} className="btn-primary px-3.5 py-1.5 text-xs">
                       <Save className="h-3.5 w-3.5" />
                       {savingMeta ? "Saving..." : "Save Changes"}
                     </button>
@@ -554,255 +626,304 @@ export default function ProjectDetailPage() {
                 </form>
               )}
 
-              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
-                  <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">
-                    Tasks Progress
-                  </p>
-                  <p className="mt-1 text-2xl font-bold text-navy-900">
+              {/* Direct 1-click Freelancer Tool Cards */}
+              <div>
+                <h3 className="mb-2.5 text-xs font-semibold uppercase tracking-wider text-zinc-400">
+                  Core Freelancer Tools
+                </h3>
+                <div className="grid gap-3 sm:grid-cols-3">
+                  <button
+                    type="button"
+                    onClick={() => setActiveSection("review")}
+                    className="group rounded-lg border border-zinc-200 bg-white p-4 text-left transition-colors hover:border-zinc-300 hover:bg-zinc-50/70"
+                  >
+                    <div className="flex items-center justify-between">
+                      <CheckSquare className="h-4 w-4 text-brand-600" />
+                      <ArrowRight className="h-3.5 w-3.5 text-zinc-300 transition-transform group-hover:translate-x-0.5 group-hover:text-zinc-600" />
+                    </div>
+                    <p className="mt-2.5 text-sm font-semibold text-navy-900">
+                      Requirement Review
+                    </p>
+                    <p className="mt-0.5 text-xs text-zinc-500">
+                      {project.requirements.length} total
+                      {conflictCount > 0 ? ` · ${conflictCount} conflict` : ""}
+                      {missingCount > 0 ? ` · ${missingCount} missing` : ""}
+                    </p>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setActiveSection("questions")}
+                    className="group rounded-lg border border-zinc-200 bg-white p-4 text-left transition-colors hover:border-zinc-300 hover:bg-zinc-50/70"
+                  >
+                    <div className="flex items-center justify-between">
+                      <HelpCircle className="h-4 w-4 text-brand-600" />
+                      <ArrowRight className="h-3.5 w-3.5 text-zinc-300 transition-transform group-hover:translate-x-0.5 group-hover:text-zinc-600" />
+                    </div>
+                    <p className="mt-2.5 text-sm font-semibold text-navy-900">
+                      Questions for Client
+                    </p>
+                    <p className="mt-0.5 text-xs text-zinc-500">
+                      {openQuestionsCount} open · {project.questions?.length || 0} total
+                    </p>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setActiveSection("checklist")}
+                    className="group rounded-lg border border-zinc-200 bg-white p-4 text-left transition-colors hover:border-zinc-300 hover:bg-zinc-50/70"
+                  >
+                    <div className="flex items-center justify-between">
+                      <ListChecks className="h-4 w-4 text-brand-600" />
+                      <ArrowRight className="h-3.5 w-3.5 text-zinc-300 transition-transform group-hover:translate-x-0.5 group-hover:text-zinc-600" />
+                    </div>
+                    <p className="mt-2.5 text-sm font-semibold text-navy-900">
+                      Scope Checklist
+                    </p>
+                    <p className="mt-0.5 text-xs text-zinc-500">
+                      Track discovery &amp; handoff readiness
+                    </p>
+                  </button>
+                </div>
+              </div>
+
+              {/* Project Summary Metrics */}
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                <div className="rounded-lg border border-zinc-200 bg-zinc-50/50 p-3.5">
+                  <p className="text-[11px] font-medium text-zinc-500">Tasks Progress</p>
+                  <p className="mt-1 text-xl font-semibold tabular-nums text-navy-900">
                     {project.completed_task_count}/{project.task_count}
                   </p>
-                  <p className="mt-1 text-xs text-slate-500">
-                    {project.overdue_task_count > 0
-                      ? `${project.overdue_task_count} overdue`
-                      : "On track"}
+                  <p className="mt-0.5 text-[11px] text-zinc-400">
+                    {project.overdue_task_count > 0 ? `${project.overdue_task_count} overdue` : "On track"}
                   </p>
                 </div>
-                <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
-                  <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">
-                    Milestones
-                  </p>
-                  <p className="mt-1 text-2xl font-bold text-navy-900">
+                <div className="rounded-lg border border-zinc-200 bg-zinc-50/50 p-3.5">
+                  <p className="text-[11px] font-medium text-zinc-500">Milestones</p>
+                  <p className="mt-1 text-xl font-semibold tabular-nums text-navy-900">
                     {project.completed_milestone_count}/{project.milestone_count}
                   </p>
-                  <p className="mt-1 text-xs text-slate-500">Completed checkpoints</p>
+                  <p className="mt-0.5 text-[11px] text-zinc-400">Completed checkpoints</p>
                 </div>
-                <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
-                  <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">
-                    Pending Feedback
-                  </p>
-                  <p className="mt-1 text-2xl font-bold text-navy-900">
+                <div className="rounded-lg border border-zinc-200 bg-zinc-50/50 p-3.5">
+                  <p className="text-[11px] font-medium text-zinc-500">Pending Feedback</p>
+                  <p className="mt-1 text-xl font-semibold tabular-nums text-navy-900">
                     {project.pending_feedback_count}
                   </p>
-                  <p className="mt-1 text-xs text-slate-500">Awaiting review/action</p>
+                  <p className="mt-0.5 text-[11px] text-zinc-400">Awaiting review</p>
                 </div>
-                <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
-                  <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">
-                    Requirements
+                <div className="rounded-lg border border-zinc-200 bg-zinc-50/50 p-3.5">
+                  <p className="text-[11px] font-medium text-zinc-500">Sources</p>
+                  <p className="mt-1 text-xl font-semibold tabular-nums text-navy-900">
+                    {project.sources.length}
                   </p>
-                  <p className="mt-1 text-2xl font-bold text-navy-900">
-                    {project.requirements.length}
-                  </p>
-                  <p className="mt-1 text-xs text-slate-500">
-                    {project.sources.length} source conversation(s)
-                  </p>
+                  <p className="mt-0.5 text-[11px] text-zinc-400">Saved conversations</p>
                 </div>
               </div>
 
               {project.description && (
-                <div className="rounded-2xl border border-slate-200 bg-white p-5">
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                <div className="rounded-lg border border-zinc-200 bg-white p-4">
+                  <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
                     Project Description
                   </h3>
-                  <p className="mt-2 text-sm leading-relaxed text-navy-800">
+                  <p className="mt-1.5 text-sm leading-relaxed text-zinc-700">
                     {project.description}
                   </p>
                 </div>
               )}
 
               <div>
-                <h3 className="mb-3 text-sm font-bold text-navy-900">Recent Activity</h3>
+                <h3 className="mb-2.5 text-sm font-semibold text-navy-900">Recent Activity</h3>
                 <ActivityTimeline events={activity.slice(0, 6)} />
               </div>
             </div>
           )}
 
-          {/* 2. REQUIREMENTS & BRIEF (Preserves ALL existing brief modules) */}
-          {activeTab === "requirements" && (
-            <div className="space-y-5">
-              <div className="flex flex-wrap gap-2 border-b border-slate-100 pb-3">
-                {reqSubTabs.map(({ id, label, count, icon: Icon }) => (
-                  <button
-                    key={id}
-                    type="button"
-                    onClick={() => setReqSubTab(id)}
-                    className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors ${
-                      reqSubTab === id
-                        ? "border-brand-600 bg-brand-600 text-white"
-                        : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
-                    }`}
-                  >
-                    <Icon className="h-3.5 w-3.5" />
-                    {label}
-                    {typeof count === "number" && (
-                      <span className="opacity-80">({count})</span>
-                    )}
-                  </button>
-                ))}
+          {/* REQUIREMENT REVIEW (Direct top-level!) */}
+          {activeSection === "review" && (
+            <RequirementReviewPanel
+              projectId={project.id}
+              requirements={project.requirements}
+              onUpdated={loadWorkspace}
+              onError={setError}
+            />
+          )}
+
+          {/* CLIENT QUESTIONS (Direct top-level!) */}
+          {activeSection === "questions" && (
+            <ClientQuestionsPanel
+              projectId={project.id}
+              onError={setError}
+              onNotice={setBanner}
+            />
+          )}
+
+          {/* CHECKLIST (Direct top-level!) */}
+          {activeSection === "checklist" && (
+            <ChecklistPanel
+              projectId={project.id}
+              onError={setError}
+              onSaved={setBanner}
+            />
+          )}
+
+          {/* PROJECT BRIEF & PDF (Direct top-level!) */}
+          {activeSection === "brief" && (
+            <ProjectBriefPanel
+              projectId={project.id}
+              onError={setError}
+              onNotice={setBanner}
+            />
+          )}
+
+          {/* SOURCES */}
+          {activeSection === "sources" && (
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-sm font-semibold text-navy-900">
+                    Saved Conversations &amp; Transcripts ({project.sources.length})
+                  </h3>
+                  <p className="text-xs text-zinc-500">
+                    Run AI extraction on any transcript to populate Requirement Review.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowAddForm((prev) => !prev)}
+                  className="btn-secondary px-3 py-1.5 text-xs"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  {showAddForm ? "Cancel" : "Add Conversation"}
+                </button>
               </div>
 
-              {reqSubTab === "sources" && (
-                <>
-                  {showAddForm && (
-                    <div className="rounded-2xl border border-brand-200 bg-brand-50/40 p-5">
-                      <h3 className="mb-4 text-sm font-bold text-navy-900">
-                        Add New Client Conversation
-                      </h3>
-                      <ConversationForm
-                        onSubmit={handleAddSource}
-                        submitting={savingSource}
-                        submitLabel="Save & Extract Requirements"
-                      />
-                    </div>
-                  )}
+              {showAddForm && (
+                <div className="rounded-lg border border-zinc-200 bg-zinc-50/70 p-4">
+                  <h4 className="mb-3 text-sm font-semibold text-navy-900">
+                    Add New Client Conversation
+                  </h4>
+                  <ConversationForm
+                    onSubmit={handleAddSource}
+                    submitting={savingSource}
+                    submitLabel="Save & Extract Requirements"
+                  />
+                </div>
+              )}
 
-                  {project.sources.length === 0 ? (
-                    <EmptyState
-                      icon={MessageSquareText}
-                      title="No conversations saved yet"
-                      description="Paste client emails, discovery call notes, or import a Google Meet transcript to extract requirements."
-                      action={
+              {project.sources.length === 0 ? (
+                <EmptyState
+                  icon={MessageSquareText}
+                  title="No conversations saved yet"
+                  description="Paste client emails, discovery notes, or record a meeting to extract requirements."
+                  action={
+                    <button
+                      type="button"
+                      onClick={() => setShowAddForm(true)}
+                      className="btn-primary text-xs"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      Add First Conversation
+                    </button>
+                  }
+                />
+              ) : (
+                <div className="space-y-3">
+                  {project.sources.map((source) => (
+                    <article
+                      key={source.id}
+                      className="rounded-lg border border-zinc-200 bg-white p-4"
+                    >
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div>
+                          <h4 className="text-sm font-semibold text-navy-900">
+                            {source.title}
+                          </h4>
+                          <div className="mt-1 flex flex-wrap items-center gap-2.5 text-xs text-zinc-500">
+                            <span className="rounded border border-zinc-200 bg-zinc-50 px-2 py-0.5 font-medium text-zinc-700">
+                              {getSourceTypeLabel(source.source_type)}
+                            </span>
+                            {source.participants && (
+                              <span className="inline-flex items-center gap-1">
+                                <Users className="h-3 w-3" />
+                                {source.participants}
+                              </span>
+                            )}
+                            <span>{formatDateTime(source.created_at)}</span>
+                          </div>
+                        </div>
+
                         <button
                           type="button"
-                          onClick={() => setShowAddForm(true)}
-                          className="btn-primary"
+                          onClick={() => handleRunExtraction(source.id)}
+                          disabled={analyzingSourceId === source.id}
+                          className="btn-secondary px-3 py-1.5 text-xs"
                         >
-                          <Plus className="h-4 w-4" />
-                          Add First Conversation
+                          <Sparkles className="h-3.5 w-3.5 text-brand-600" />
+                          {analyzingSourceId === source.id
+                            ? "Analyzing..."
+                            : "Run AI Extraction"}
                         </button>
-                      }
-                    />
-                  ) : (
-                    <div className="space-y-4">
-                      {project.sources.map((source) => (
-                        <article
-                          key={source.id}
-                          className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-card"
-                        >
-                          <div className="flex flex-wrap items-start justify-between gap-3">
-                            <div>
-                              <h3 className="text-base font-bold text-navy-900">
-                                {source.title}
-                              </h3>
-                              <div className="mt-1 flex flex-wrap items-center gap-3 text-xs text-slate-500">
-                                <span className="rounded-full bg-slate-100 px-2.5 py-0.5 font-semibold text-navy-700">
-                                  {getSourceTypeLabel(source.source_type)}
-                                </span>
-                                {source.participants && (
-                                  <span className="inline-flex items-center gap-1">
-                                    <Users className="h-3.5 w-3.5" />
-                                    {source.participants}
-                                  </span>
-                                )}
-                                <span>{formatDateTime(source.created_at)}</span>
-                              </div>
-                            </div>
-
-                            <button
-                              type="button"
-                              onClick={() => handleRunExtraction(source.id)}
-                              disabled={analyzingSourceId === source.id}
-                              className="btn-secondary px-3 py-1.5 text-xs"
-                            >
-                              <Sparkles className="h-3.5 w-3.5 text-brand-600" />
-                              {analyzingSourceId === source.id
-                                ? "Analyzing..."
-                                : "Run AI Extraction"}
-                            </button>
-                          </div>
-
-                          <div className="mt-4 max-h-80 overflow-y-auto whitespace-pre-wrap rounded-xl border border-slate-100 bg-slate-50 p-4 text-sm leading-relaxed text-navy-800">
-                            {source.raw_content}
-                          </div>
-                        </article>
-                      ))}
-                    </div>
-                  )}
-                </>
-              )}
-
-              {reqSubTab === "review" && (
-                <RequirementReviewPanel
-                  projectId={project.id}
-                  requirements={project.requirements}
-                  onUpdated={loadWorkspace}
-                  onError={setError}
-                />
-              )}
-
-              {reqSubTab === "checklist" && (
-                <ChecklistPanel
-                  projectId={project.id}
-                  onError={setError}
-                  onSaved={setBanner}
-                />
-              )}
-
-              {reqSubTab === "questions" && (
-                <ClientQuestionsPanel
-                  projectId={project.id}
-                  onError={setError}
-                  onNotice={setBanner}
-                />
-              )}
-
-              {reqSubTab === "brief" && (
-                <ProjectBriefPanel
-                  projectId={project.id}
-                  onError={setError}
-                  onNotice={setBanner}
-                />
-              )}
-
-              {reqSubTab === "evidence" &&
-                (allEvidence.length === 0 ? (
-                  <EmptyState
-                    icon={Link2}
-                    title="No evidence references linked yet"
-                    description="Evidence references appear here after AI extraction verifies quotations against your saved source text."
-                  />
-                ) : (
-                  <div className="space-y-3">
-                    {allEvidence.map((ev) => (
-                      <div
-                        key={ev.id}
-                        className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-card"
-                      >
-                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                          <div className="flex items-center gap-2">
-                            <span className="rounded bg-navy-900 px-2 py-0.5 font-mono font-bold text-white">
-                              {ev.requirementCode}
-                            </span>
-                            <span className="font-semibold text-navy-900">
-                              {ev.requirementTitle}
-                            </span>
-                          </div>
-                          <span
-                            className={`font-semibold ${
-                              ev.is_verified ? "text-emerald-700" : "text-amber-700"
-                            }`}
-                          >
-                            {ev.is_verified ? "Verified in source" : "Unverified"}
-                          </span>
-                        </div>
-                        <blockquote className="mt-2 border-l-2 border-brand-500 pl-3 text-sm italic text-slate-700">
-                          "{ev.excerpt}"
-                        </blockquote>
-                        {(ev.speaker || ev.timestamp_label) && (
-                          <p className="mt-1.5 text-xs text-slate-500">
-                            {ev.speaker || "Unknown speaker"}
-                            {ev.timestamp_label ? ` · ${ev.timestamp_label}` : ""}
-                          </p>
-                        )}
                       </div>
-                    ))}
-                  </div>
-                ))}
+
+                      <div className="mt-3 max-h-72 overflow-y-auto whitespace-pre-wrap rounded-md border border-zinc-100 bg-zinc-50 p-3 text-xs leading-relaxed text-zinc-700">
+                        {source.raw_content}
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              )}
             </div>
           )}
 
-          {/* 3. TASKS */}
-          {activeTab === "tasks" && (
+          {/* EVIDENCE */}
+          {activeSection === "evidence" &&
+            (allEvidence.length === 0 ? (
+              <EmptyState
+                icon={Quote}
+                title="No evidence references linked yet"
+                description="Evidence references appear here after AI extraction verifies quotations against your saved sources."
+              />
+            ) : (
+              <div className="space-y-3">
+                {allEvidence.map((ev) => (
+                  <div
+                    key={ev.id}
+                    className="rounded-lg border border-zinc-200 bg-white p-4"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <div className="flex items-center gap-2">
+                        <span className="rounded bg-navy-900 px-1.5 py-0.5 font-mono text-[11px] font-medium text-white">
+                          {ev.requirementCode}
+                        </span>
+                        <span className="font-medium text-navy-900">
+                          {ev.requirementTitle}
+                        </span>
+                      </div>
+                      <span
+                        className={`font-medium ${
+                          ev.is_verified ? "text-emerald-700" : "text-amber-700"
+                        }`}
+                      >
+                        {ev.is_verified ? "Verified in source" : "Unverified"}
+                      </span>
+                    </div>
+                    <blockquote className="mt-2 border-l-2 border-zinc-300 pl-3 text-xs italic text-zinc-700">
+                      &ldquo;{ev.excerpt}&rdquo;
+                    </blockquote>
+                    {(ev.speaker || ev.timestamp_label) && (
+                      <p className="mt-1.5 text-[11px] text-zinc-400">
+                        {ev.speaker || "Unknown speaker"}
+                        {ev.timestamp_label ? ` · ${ev.timestamp_label}` : ""}
+                      </p>
+                    )}
+                  </div>
+                ))}
+              </div>
+            ))}
+
+          {/* TASKS */}
+          {activeSection === "tasks" && (
             <TasksBoardPanel
               tasks={tasks}
               milestones={milestones}
@@ -825,8 +946,8 @@ export default function ProjectDetailPage() {
             />
           )}
 
-          {/* 4. MILESTONES */}
-          {activeTab === "milestones" && (
+          {/* MILESTONES */}
+          {activeSection === "milestones" && (
             <MilestonesPanel
               milestones={milestones}
               onCreate={async (payload) => {
@@ -847,8 +968,8 @@ export default function ProjectDetailPage() {
             />
           )}
 
-          {/* 5. CLIENT FEEDBACK */}
-          {activeTab === "feedback" && (
+          {/* CLIENT FEEDBACK */}
+          {activeSection === "feedback" && (
             <FeedbackPanel
               items={feedbackItems}
               onCreate={async (payload) => {
@@ -869,8 +990,8 @@ export default function ProjectDetailPage() {
             />
           )}
 
-          {/* 6. DECISIONS & COMMITMENTS */}
-          {activeTab === "commitments" && (
+          {/* DECISIONS & COMMITMENTS */}
+          {activeSection === "commitments" && (
             <CommitmentsPanel
               items={commitments}
               onCreate={async (payload) => {
@@ -891,8 +1012,8 @@ export default function ProjectDetailPage() {
             />
           )}
 
-          {/* 7. DOCUMENTS & LINKS */}
-          {activeTab === "links" && (
+          {/* DOCS & LINKS */}
+          {activeSection === "links" && (
             <LinksPanel
               links={links}
               onCreate={async (payload) => {
@@ -909,8 +1030,9 @@ export default function ProjectDetailPage() {
             />
           )}
 
-          {/* 8. ACTIVITY HISTORY */}
-          {activeTab === "activity" && <ActivityTimeline events={activity} />}
+          {/* ACTIVITY */}
+          {activeSection === "activity" && <ActivityTimeline events={activity} />}
+          </div>
         </div>
       </div>
     </div>

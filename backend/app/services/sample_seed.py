@@ -271,7 +271,7 @@ def seed_sample_records(db: Session, *, workspace_id: int | None = None) -> dict
                     "• Enable filtered CSV and landscape PDF snapshot downloads\n"
                     "• Pass agency WCAG AA audit before pilot launch"
                 ),
-                delivery_timeline=f"API schema locked · Pilot demo {(today + timedelta(days=20)).isoformat()}.",
+                delivery_timeline=f"API schema locked · Pilot review {(today + timedelta(days=20)).isoformat()}.",
                 additional_notes="Read-only view included for steering committee briefings.",
                 approval_status="draft",
             ),
