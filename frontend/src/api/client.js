@@ -36,6 +36,7 @@ async function request(path, options = {}) {
 export const api = {
   getHealth: () => request("/health"),
   getDashboardStats: () => request("/dashboard/stats"),
+  getDashboardOverview: () => request("/dashboard/overview"),
 
   // Workspace
   getWorkspace: () => request("/workspace"),
@@ -135,7 +136,7 @@ export const api = {
       method: "DELETE",
     }),
 
-  // Tasks (workspace & project-level)
+  // Tasks
   listTasks: (params = {}) => {
     const query = new URLSearchParams();
     if (params.projectId && params.projectId !== "all") {
@@ -308,7 +309,7 @@ export const api = {
       body: JSON.stringify(payload),
     }),
 
-  // Scheduled Meetings (Phase A: Google Calendar Meet link generation)
+  // Meetings & Post-Meeting Faster-Whisper Transcription
   listMeetings: (params = {}) => {
     const query = new URLSearchParams();
     if (params.projectId && params.projectId !== "all") {
@@ -341,6 +342,42 @@ export const api = {
     request(`/meetings/${meetingId}`, {
       method: "DELETE",
     }),
+  getMeeting: (meetingId) => request(`/meetings/${meetingId}`),
+  getMeetingTranscript: (meetingId) =>
+    request(`/meetings/${meetingId}/transcript`),
+  getMeetingJobStatus: (meetingId) =>
+    request(`/meetings/${meetingId}/transcription/status`),
+  uploadMeetingRecording: async (meetingId, formData) => {
+    const response = await fetch(`${API_BASE_URL}/meetings/${meetingId}/upload-recording`, {
+      method: "POST",
+      body: formData,
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const err = new Error(data.detail || `Upload failed (${response.status})`);
+      err.status = response.status;
+      throw err;
+    }
+    return data;
+  },
+  retryMeetingTranscription: (meetingId, runGemini = true) =>
+    request(`/meetings/${meetingId}/transcription/retry?run_gemini=${runGemini ? "true" : "false"}`, {
+      method: "POST",
+    }),
+  stopMeetingTranscription: (meetingId, runGemini = true) =>
+    request(
+      `/meetings/${meetingId}/transcription/stop?run_gemini=${runGemini ? "true" : "false"}`,
+      { method: "POST" }
+    ),
+  getTranscriptionConfig: () => request("/transcription/config"),
+  getWhisperModelStatus: () => request("/transcription/model/status"),
+  prepareWhisperModel: () =>
+    request("/transcription/model/prepare", { method: "POST" }),
+  createExtensionPairingCode: () =>
+    request("/extension/pairing-code", { method: "POST" }),
+  listExtensionDevices: () => request("/extension/devices"),
+  revokeExtensionDevice: (deviceId) =>
+    request(`/extension/devices/${deviceId}`, { method: "DELETE" }),
 
   // Manual Transcript Import (.txt, .docx, .vtt) & Approval Queue
   listTranscripts: (params = {}) => {
@@ -370,6 +407,11 @@ export const api = {
     }
     return response.json();
   },
+  importTranscriptText: (payload) =>
+    request("/transcripts/import-text", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
   extractTranscript: (sourceId) =>
     request(`/transcripts/${sourceId}/extract`, { method: "POST" }),
   approveSuggestion: (suggestionId) =>

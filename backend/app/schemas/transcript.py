@@ -92,6 +92,18 @@ class ImportedTranscriptDetail(ImportedTranscriptSummary):
     analysis: Optional[AnalysisResultSummary] = None
 
 
+class TranscriptTextImportRequest(BaseModel):
+    text: str = Field(..., min_length=1)
+    project_id: int = Field(..., ge=1)
+    client_id: Optional[int] = Field(default=None, ge=1)
+    meeting_title: Optional[str] = Field(default=None, max_length=250)
+    meeting_date: Optional[date] = None
+    meeting_ref: Optional[str] = Field(default=None, max_length=500)
+    title: Optional[str] = Field(default=None, max_length=200)
+    participants: Optional[str] = Field(default=None, max_length=500)
+    analyze: bool = True
+
+
 class SuggestionActionResponse(BaseModel):
     suggestion: TranscriptSuggestionResponse
     created_entity_type: Optional[str] = None

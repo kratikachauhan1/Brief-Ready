@@ -1,8 +1,11 @@
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   CheckCircle2,
+  Cpu,
   Database,
   Download,
+  HardDrive,
+  Loader2,
   RefreshCw,
   Server,
   Shield,
@@ -14,8 +17,33 @@ import { formatDateTime } from "../utils/format";
 export default function SettingsPage({ health, onRefreshHealth }) {
   const [checking, setChecking] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [modelStatus, setModelStatus] = useState(null);
+  const [preparingModel, setPreparingModel] = useState(false);
+  const [txConfig, setTxConfig] = useState(null);
   const [statusMessage, setStatusMessage] = useState("");
   const [error, setError] = useState("");
+
+  const loadTranscriptionInfo = useCallback(async () => {
+    try {
+      const [cfg, mst] = await Promise.all([
+        api.getTranscriptionConfig().catch(() => null),
+        api.getWhisperModelStatus().catch(() => null),
+      ]);
+      if (cfg) setTxConfig(cfg);
+      if (mst) setModelStatus(mst);
+    } catch {}
+  }, []);
+
+  useEffect(() => {
+    loadTranscriptionInfo();
+  }, [loadTranscriptionInfo]);
+
+  useEffect(() => {
+    if (!modelStatus) return;
+    if (!["checking", "downloading", "verifying"].includes(modelStatus.status)) return;
+    const t = setInterval(loadTranscriptionInfo, 2000);
+    return () => clearInterval(t);
+  }, [modelStatus?.status, loadTranscriptionInfo]);
 
   async function handleTestConnection() {
     setChecking(true);
@@ -24,14 +52,30 @@ export default function SettingsPage({ health, onRefreshHealth }) {
     try {
       const data = await onRefreshHealth();
       if (data?.status === "ok") {
-        setStatusMessage("Successfully reached FastAPI backend and SQLite database.");
+        setStatusMessage("Connected to local FastAPI backend and SQLite database.");
       } else {
         setError("Backend responded, but database status is degraded.");
       }
+      await loadTranscriptionInfo();
     } catch (err) {
-      setError(err.message || "Unable to connect to the backend API.");
+      setError(err.message || "Unable to connect to the local backend.");
     } finally {
       setChecking(false);
+    }
+  }
+
+  async function handlePrepareModel() {
+    setPreparingModel(true);
+    setError("");
+    setStatusMessage("");
+    try {
+      const res = await api.prepareWhisperModel();
+      setModelStatus(res);
+      setStatusMessage("Started local Faster-Whisper model download & verification.");
+    } catch (err) {
+      setError(err.message || "Could not start model download.");
+    } finally {
+      setPreparingModel(false);
     }
   }
 
@@ -41,12 +85,8 @@ export default function SettingsPage({ health, onRefreshHealth }) {
     setStatusMessage("");
     try {
       const summaries = await api.listProjects();
-      const details = await Promise.all(
-        summaries.map((item) => api.getProject(item.id))
-      );
-      const blob = new Blob([JSON.stringify(details, null, 2)], {
-        type: "application/json",
-      });
+      const details = await Promise.all(summaries.map((item) => api.getProject(item.id)));
+      const blob = new Blob([JSON.stringify(details, null, 2)], { type: "application/json" });
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
@@ -55,9 +95,7 @@ export default function SettingsPage({ health, onRefreshHealth }) {
       link.click();
       link.remove();
       URL.revokeObjectURL(url);
-      setStatusMessage(
-        `Exported ${details.length} project${details.length === 1 ? "" : "s"} to JSON.`
-      );
+      setStatusMessage(`Exported ${details.length} project${details.length === 1 ? "" : "s"} to JSON.`);
     } catch (err) {
       setError(err.message || "Failed to export projects.");
     } finally {
@@ -66,156 +104,151 @@ export default function SettingsPage({ health, onRefreshHealth }) {
   }
 
   const isHealthy = health?.status === "ok" && health?.database === "connected";
+  const modelBusy = ["checking", "downloading", "verifying"].includes(modelStatus?.status);
 
   return (
-    <div className="mx-auto max-w-4xl space-y-6">
+    <div className="max-w-3xl space-y-5">
       {statusMessage && (
-        <AlertBanner
-          variant="success"
-          message={statusMessage}
-          onDismiss={() => setStatusMessage("")}
-        />
+        <AlertBanner variant="success" message={statusMessage} onDismiss={() => setStatusMessage("")} />
       )}
       {error && (
-        <AlertBanner
-          variant="error"
-          message={error}
-          onDismiss={() => setError("")}
-        />
+        <AlertBanner variant="error" message={error} onDismiss={() => setError("")} />
       )}
 
-      {/* Backend connection card */}
-      <section className="surface-card p-6 sm:p-8">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-          <div className="flex items-start gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-navy-900 text-white">
-              <Server className="h-5 w-5" />
-            </div>
+      {/* Backend Health */}
+      <section className="surface-card overflow-hidden">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-100 px-5 py-4">
+          <div className="flex items-center gap-2.5">
+            <Server className="h-4 w-4 text-zinc-500" />
             <div>
-              <h2 className="text-lg font-bold text-navy-900">
-                Backend API Connection
-              </h2>
-              <p className="text-xs text-slate-500">
-                Live health status from the FastAPI service and SQLite database
-              </p>
+              <h2 className="text-sm font-semibold text-navy-900">Local Backend &amp; Database</h2>
+              <p className="text-xs text-zinc-400">FastAPI service and SQLite connectivity</p>
             </div>
           </div>
-
-          <button
-            type="button"
-            onClick={handleTestConnection}
-            disabled={checking}
-            className="btn-secondary shrink-0"
-          >
-            <RefreshCw className={`h-4 w-4 ${checking ? "animate-spin" : ""}`} />
-            {checking ? "Checking..." : "Test Connection"}
+          <button type="button" onClick={handleTestConnection} disabled={checking} className="btn-secondary px-3 py-1.5 text-xs">
+            <RefreshCw className={`h-3.5 w-3.5 ${checking ? "animate-spin" : ""}`} />
+            Check Status
           </button>
         </div>
 
-        <div className="mt-6 grid gap-4 sm:grid-cols-2">
-          <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4">
-            <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">
-              API Base URL
-            </p>
-            <p className="mt-1 break-all font-mono text-sm font-medium text-navy-900">
-              {API_BASE_URL}
+        <div className="grid gap-4 p-5 text-xs sm:grid-cols-2">
+          <div>
+            <p className="text-zinc-400">API Base URL</p>
+            <p className="mt-1 font-mono font-medium text-navy-900">{API_BASE_URL}</p>
+          </div>
+          <div>
+            <p className="text-zinc-400">Status</p>
+            <p className={`mt-1 inline-flex items-center gap-1.5 font-medium ${isHealthy ? "text-emerald-700" : "text-rose-600"}`}>
+              <CheckCircle2 className="h-3.5 w-3.5" />
+              {isHealthy ? "Connected" : "Offline"}
             </p>
           </div>
-          <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4">
-            <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">
-              Health Status
-            </p>
-            <p
-              className={`mt-1 inline-flex items-center gap-1.5 text-sm font-bold ${
-                isHealthy ? "text-emerald-700" : "text-rose-600"
-              }`}
-            >
-              <CheckCircle2 className="h-4 w-4" />
-              {isHealthy ? "Healthy (DB connected)" : "Offline or unreachable"}
-            </p>
-          </div>
-          <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4">
-            <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">
-              Service / Version
-            </p>
-            <p className="mt-1 text-sm font-semibold text-navy-900">
+          <div>
+            <p className="text-zinc-400">Version</p>
+            <p className="mt-1 font-medium text-navy-900">
               {health ? `${health.service} v${health.version}` : "Unavailable"}
             </p>
           </div>
-          <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4">
-            <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">
-              Last Checked
-            </p>
-            <p className="mt-1 text-sm font-medium text-navy-800">
+          <div>
+            <p className="text-zinc-400">Last Checked</p>
+            <p className="mt-1 text-zinc-700">
               {health?.timestamp ? formatDateTime(health.timestamp) : "—"}
             </p>
           </div>
         </div>
       </section>
 
-      {/* Database tables & export */}
-      <section className="surface-card p-6 sm:p-8">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-          <div className="flex items-start gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-600 text-white">
-              <Database className="h-5 w-5" />
+      {/* Local Faster-Whisper Model Bootstrap */}
+      <section className="surface-card overflow-hidden">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-100 px-5 py-4">
+          <div className="flex items-center gap-2.5">
+            <Cpu className="h-4 w-4 text-zinc-500" />
+            <div>
+              <h2 className="text-sm font-semibold text-navy-900">Local Faster-Whisper Model</h2>
+              <p className="text-xs text-zinc-400">
+                Post-meeting transcription runs locally. Model weights are cached locally and never committed to Git.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={handlePrepareModel}
+            disabled={preparingModel || modelBusy || !modelStatus?.faster_whisper_installed}
+            className="btn-primary px-3 py-1.5 text-xs"
+          >
+            {modelBusy || preparingModel ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <HardDrive className="h-3.5 w-3.5" />
+            )}
+            {modelStatus?.model_cached ? "Verify Model" : "Download Model"}
+          </button>
+        </div>
+
+        <div className="space-y-3 p-5 text-xs">
+          <div className="grid gap-4 sm:grid-cols-3">
+            <div>
+              <p className="text-zinc-400">Model</p>
+              <p className="mt-0.5 font-mono font-medium text-navy-900">
+                {modelStatus?.model_name || txConfig?.stt_model || "small"}
+              </p>
             </div>
             <div>
-              <h2 className="text-lg font-bold text-navy-900">
-                Database & Data Export
-              </h2>
-              <p className="text-xs text-slate-500">
-                SQLite schema managed via SQLAlchemy ORM
+              <p className="text-zinc-400">Device / Precision</p>
+              <p className="mt-0.5 font-mono font-medium text-navy-900">
+                {modelStatus ? `${modelStatus.device} / ${modelStatus.compute_type}` : "—"}
+              </p>
+            </div>
+            <div>
+              <p className="text-zinc-400">Free Disk</p>
+              <p className="mt-0.5 font-medium tabular-nums text-navy-900">
+                {modelStatus ? `${(modelStatus.free_disk_mb / 1024).toFixed(1)} GB` : "—"}
               </p>
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={handleExportProjects}
-            disabled={exporting}
-            className="btn-navy shrink-0"
-          >
-            <Download className="h-4 w-4" />
-            {exporting ? "Exporting..." : "Export Projects JSON"}
-          </button>
-        </div>
-
-        <div className="mt-5 flex flex-wrap gap-2">
-          {[
-            "projects",
-            "sources",
-            "requirements",
-            "evidence_references",
-            "approvals",
-          ].map((table) => (
-            <span
-              key={table}
-              className="rounded-lg border border-brand-200 bg-brand-50 px-3 py-1.5 font-mono text-xs font-semibold text-brand-800"
-            >
-              {table}
-            </span>
-          ))}
+          <div className="rounded-md border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 text-zinc-700">
+            <span className="font-medium capitalize text-navy-900">
+              {modelStatus?.status ? modelStatus.status.replace(/_/g, " ") : "Checking..."}:
+            </span>{" "}
+            {modelStatus?.message || "Fetching local transcription status..."}
+            {modelStatus?.model_dir && (
+              <p className="mt-1 font-mono text-[11px] text-zinc-400">
+                Cache: {modelStatus.model_dir}
+              </p>
+            )}
+          </div>
         </div>
       </section>
 
-      {/* Scope note */}
-      <section className="surface-card p-6">
-        <div className="flex items-start gap-3">
-          <Shield className="mt-0.5 h-5 w-5 shrink-0 text-brand-600" />
-          <div>
-            <h3 className="text-sm font-bold text-navy-900">
-              Current Milestone Scope
-            </h3>
-            <p className="mt-1 text-xs leading-relaxed text-slate-600">
-              This build covers the full-stack foundation: project CRUD, manual
-              conversation persistence, SQLite models for future evidence-backed
-              requirements and approvals, and a responsive dashboard. AI provider
-              keys and Google Meet OAuth integration are reserved in{" "}
-              <code>.env.example</code> for the next stage.
+      {/* External API Notice (Gemini) */}
+      <section className="surface-card p-5">
+        <div className="flex items-start gap-2.5">
+          <Shield className="mt-0.5 h-4 w-4 shrink-0 text-zinc-500" />
+          <div className="text-xs leading-relaxed text-zinc-600">
+            <p className="font-semibold text-navy-900">
+              Gemini Analysis: {txConfig?.gemini_configured ? "Configured" : "Not configured"}
+            </p>
+            <p className="mt-1">
+              Audio capture and Faster-Whisper transcription run strictly locally. Transcript suggestion extraction uses the external <strong>Google Gemini API</strong> (requires internet and each developer&rsquo;s own <code>GEMINI_API_KEY</code> in <code>backend/.env</code>). If unavailable, transcripts remain saved locally and can be re-analyzed later.
             </p>
           </div>
         </div>
+      </section>
+
+      {/* Export */}
+      <section className="surface-card flex flex-wrap items-center justify-between gap-4 p-5">
+        <div className="flex items-center gap-2.5">
+          <Database className="h-4 w-4 text-zinc-500" />
+          <div>
+            <h2 className="text-sm font-semibold text-navy-900">Workspace Export</h2>
+            <p className="text-xs text-zinc-400">Download all projects, sources, and requirements as JSON</p>
+          </div>
+        </div>
+        <button type="button" onClick={handleExportProjects} disabled={exporting} className="btn-secondary px-3 py-1.5 text-xs">
+          <Download className="h-3.5 w-3.5" />
+          {exporting ? "Exporting..." : "Export JSON"}
+        </button>
       </section>
     </div>
   );

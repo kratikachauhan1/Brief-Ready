@@ -119,7 +119,7 @@ def _get_source_with_context(
         .join(Project, Source.project_id == Project.id)
         .where(
             Source.id == source_id,
-            (Project.workspace_id == workspace_id) | (Project.workspace_id.is_(None)),
+            workspace_service.project_workspace_filter(Project, workspace_id),
         )
     ).first()
     if not row:
@@ -291,6 +291,7 @@ def import_transcript_file(
     title: Optional[str] = None,
     participants: Optional[str] = None,
     analyze: bool = True,
+    file_format_override: Optional[str] = None,
     http_client: Optional[httpx.Client] = None,
 ) -> ImportedTranscriptDetail:
     """Parse, deduplicate, persist, and optionally run Gemini suggestion extraction."""
@@ -298,7 +299,7 @@ def import_transcript_file(
     project = db.scalar(
         select(Project).where(
             Project.id == project_id,
-            (Project.workspace_id == ws.id) | (Project.workspace_id.is_(None)),
+            workspace_service.project_workspace_filter(Project, ws.id),
         )
     )
     if not project:
@@ -370,8 +371,8 @@ def import_transcript_file(
         meeting_title=meeting_title.strip()[:250] if meeting_title and meeting_title.strip() else None,
         meeting_date=meeting_date,
         meeting_ref=clean_meeting_ref[:500] if clean_meeting_ref else None,
-        file_name=parsed.file_name[:255],
-        file_format=parsed.file_format,
+        file_name=parsed.file_name[:255] if not file_format_override else None,
+        file_format=file_format_override or parsed.file_format,
         content_hash=parsed.content_hash,
         speakers_json=json.dumps(parsed.speakers) if parsed.speakers else None,
     )
@@ -448,7 +449,7 @@ def list_imported_transcripts(
             func.coalesce(Source.client_id, Project.client_id) == Client.id,
         )
         .where(
-            (Project.workspace_id == ws.id) | (Project.workspace_id.is_(None)),
+            workspace_service.project_workspace_filter(Project, ws.id),
             Source.source_type.in_(("manual_transcript", "google_meet")),
         )
         .order_by(Source.created_at.desc(), Source.id.desc())

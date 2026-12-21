@@ -50,7 +50,7 @@ def _get_workspace_project(db: Session, project_id: int, workspace_id: int) -> P
     project = db.scalar(
         select(Project).where(
             Project.id == project_id,
-            (Project.workspace_id == workspace_id) | (Project.workspace_id.is_(None)),
+            workspace_service.project_workspace_filter(Project, workspace_id),
         )
     )
     if not project:

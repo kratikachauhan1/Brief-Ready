@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>BriefReady — Google Meet Recorder</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <header class="br-header">
+      <div class="br-brand">
+        <img src="icons/icon32.png" alt="BriefReady" class="br-logo" width="28" height="28" />
+        <div>
+          <p class="brand-title">BriefReady</p>
+          <p class="brand-sub">Meeting Recorder · v1.0.0</p>
+        </div>
+      </div>
+      <div class="header-actions">
+        <span id="state-pill" class="state-pill">Loading...</span>
+        <button id="toggle-settings-btn" type="button" class="icon-btn" title="Settings" aria-label="Toggle settings">⚙</button>
+      </div>
+    </header>
+
+    <main class="br-main">
+      <!-- Prominent Visual State Banner (11 explicit states) -->
+      <section id="status-banner" class="status-banner neutral">
+        <div class="status-dot" id="status-dot"></div>
+        <div class="status-copy">
+          <p id="status-title" class="status-title">Checking status...</p>
+          <p id="status-desc" class="status-desc">Connecting to your BriefReady workspace.</p>
+        </div>
+      </section>
+
+      <div id="error-box" class="error-box" role="alert"></div>
+
+      <!-- Settings Drawer (hidden by default) -->
+      <section id="settings-drawer" class="card hidden">
+        <div class="row">
+          <span class="label">Connection Settings</span>
+          <button id="close-settings-btn" type="button" class="link-btn">Done</button>
+        </div>
+        <div class="field">
+          <label for="backend-url-input" class="small">Local Backend URL</label>
+          <input id="backend-url-input" type="url" class="input" placeholder="http://127.0.0.1:8000" />
+        </div>
+        <div class="field">
+          <label for="frontend-url-input" class="small">BriefReady Web URL</label>
+          <input id="frontend-url-input" type="url" class="input" placeholder="http://127.0.0.1:5173" />
+        </div>
+        <div class="actions" style="margin-top: 8px;">
+          <button id="save-urls-btn" type="button" class="btn-secondary full">Save URLs</button>
+          <button id="unpair-btn" type="button" class="btn-ghost full hidden">Disconnect</button>
+        </div>
+      </section>
+
+      <!-- State 1: Not Connected / Pairing Card -->
+      <section id="unpaired-panel" class="card hidden">
+        <div class="row">
+          <span class="label">Connect to BriefReady</span>
+          <span class="pill warn">Not connected</span>
+        </div>
+        <p class="small" style="margin: 6px 0 8px;">
+          Open <strong>BriefReady → Meetings</strong>, click <strong>Generate Pairing Code</strong>, and paste it below.
+        </p>
+        <div class="actions">
+          <input
+            id="pair-code-input"
+            type="text"
+            maxlength="12"
+            placeholder="6-CHAR CODE"
+            class="input code-input"
+          />
+          <button id="pair-btn" type="button" class="btn-primary shrink">Connect</button>
+        </div>
+      </section>
+
+      <!-- Connected Workspace & Meeting Association -->
+      <section id="paired-panel" class="card hidden">
+        <div class="row">
+          <div>
+            <span class="label">Connected Workspace</span>
+            <p id="workspace-info" class="meta-strong">—</p>
+          </div>
+          <span class="pill yes">Connected</span>
+        </div>
+        <div class="divider"></div>
+        <div class="row">
+          <span class="label">Google Meet Detection</span>
+          <span id="meet-pill" class="pill">Checking</span>
+        </div>
+        <p id="tab-url" class="tab-url">—</p>
+
+        <div class="field" style="margin-top: 8px;">
+          <label for="meeting-select" class="label">Meeting &amp; Project Association</label>
+          <select id="meeting-select" class="input select">
+            <option value="">Select a scheduled meeting...</option>
+          </select>
+        </div>
+
+        <div class="row" style="margin-top: 8px;">
+          <span class="small" id="mic-perm-text">Mic: checking...</span>
+          <button id="mic-perm-btn" type="button" class="btn-secondary xs">Mic Setup</button>
+        </div>
+      </section>
+
+      <!-- Consent Card -->
+      <section id="consent-card" class="card hidden">
+        <label class="consent-label">
+          <input id="consent-checkbox" type="checkbox" />
+          <span>
+            I have informed all participants and obtained consent to record this meeting for post-meeting local transcription in BriefReady.
+          </span>
+        </label>
+        <div class="row" style="margin-top: 7px;">
+          <span class="small">Share notice in Meet chat:</span>
+          <button id="copy-consent-btn" type="button" class="btn-secondary xs">Copy Notice</button>
+        </div>
+      </section>
+
+      <!-- Recording Controls & Progress -->
+      <section id="controls-card" class="card hidden">
+        <div class="row" style="margin-bottom: 10px;">
+          <div>
+            <span class="label">Recording Time</span>
+            <div id="timer" class="timer">00:00</div>
+          </div>
+          <div style="text-align: right;">
+            <span class="label">Audio Size</span>
+            <div id="size-text" class="size-text">0.00 MB</div>
+          </div>
+        </div>
+
+        <div class="actions">
+          <button id="start-btn" type="button" class="btn-primary full" disabled>
+            ● Start Recording
+          </button>
+          <button id="stop-btn" type="button" class="btn-danger full" disabled>
+            ■ Stop Recording
+          </button>
+        </div>
+
+        <div id="recovery-actions" class="actions hidden" style="margin-top: 8px;">
+          <button id="retry-upload-btn" type="button" class="btn-primary full hidden">Retry Upload</button>
+          <button id="retry-tx-btn" type="button" class="btn-secondary full hidden">Retry Transcription</button>
+          <button id="reset-btn" type="button" class="btn-ghost shrink">New</button>
+        </div>
+
+        <div id="progress-wrap" class="progress-wrap hidden">
+          <div class="row" style="margin-bottom: 4px;">
+            <span id="progress-label" class="small">Preparing...</span>
+            <span id="progress-pct" class="mono small">0%</span>
+          </div>
+          <div class="progress-track">
+            <div id="progress-bar" class="progress-fill" style="width: 0%;"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Real Dual-Channel Audio Meters (Active during recording) -->
+      <section id="meters-card" class="card hidden">
+        <div class="row">
+          <span class="label">Meet Tab Audio · Client</span>
+          <span id="tab-detected-pill" class="pill">Waiting</span>
+        </div>
+        <div class="meter-wrap"><div id="tab-meter" class="meter-fill"></div></div>
+        <div class="row small" style="margin-top: 3px;">
+          <span id="tab-stats">RMS: 0.000</span>
+          <span id="playback-pill" class="pill">Playback</span>
+        </div>
+
+        <div class="row" style="margin-top: 9px;">
+          <span class="label">Your Microphone · You</span>
+          <span id="mic-detected-pill" class="pill">Waiting</span>
+        </div>
+        <div class="meter-wrap"><div id="mic-meter" class="meter-fill mic"></div></div>
+        <div class="row small" style="margin-top: 3px;">
+          <span id="mic-stats">RMS: 0.000</span>
+          <span id="mic-active-sec">0.0s active</span>
+        </div>
+      </section>
+
+      <!-- Footer Links -->
+      <footer class="br-footer">
+        <button id="open-app-btn" type="button" class="btn-secondary xs">Open BriefReady</button>
+        <div class="footer-links">
+          <button id="open-help-btn" type="button" class="link-btn">Help</button>
+          <span class="sep">·</span>
+          <button id="open-privacy-btn" type="button" class="link-btn">Privacy</button>
+        </div>
+      </footer>
+    </main>
+
+    <script type="module" src="popup.js"></script>
+  </body>
+</html>

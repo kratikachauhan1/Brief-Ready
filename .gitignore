@@ -53,6 +53,12 @@ Thumbs.db
 *.swp
 *.swo
 
-# Logs
+# Logs, local recordings & downloaded AI model weights
 logs/
 *.log
+backend/recordings/
+recordings/
+backend/models/
+models/
+*.bin
+*.onnx

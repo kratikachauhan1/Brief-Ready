@@ -13,8 +13,15 @@ DEFAULT_WORKSPACE_SLUG = "personal"
 DEFAULT_WORKSPACE_NAME = "Personal Workspace"
 
 
+def project_workspace_filter(project_model, workspace_id: int):
+    """Scope project queries to the workspace while keeping legacy NULL rows accessible."""
+    return (project_model.workspace_id == workspace_id) | (
+        project_model.workspace_id.is_(None)
+    )
+
+
 def ensure_default_user_and_workspace(db: Session) -> tuple[User, Workspace]:
-    """Return (and lazily create) the default local user and personal workspace."""
+    """Return (and lazily create) the default local user and workspace."""
     user = db.scalar(select(User).where(User.email == DEFAULT_USER_EMAIL))
     created = False
     if not user:
@@ -66,13 +73,13 @@ def ensure_default_user_and_workspace(db: Session) -> tuple[User, Workspace]:
 
 
 def get_current_workspace(db: Session) -> Workspace:
-    """Return the active workspace (default personal workspace in local single-user dev)."""
+    """Return the active workspace."""
     _, workspace = ensure_default_user_and_workspace(db)
     return workspace
 
 
 def get_current_user(db: Session) -> User:
-    """Return the active user (default local user in single-user dev)."""
+    """Return the active local user."""
     user, _ = ensure_default_user_and_workspace(db)
     return user
 

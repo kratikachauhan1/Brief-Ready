@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { Menu, Plus, Wifi, WifiOff } from "lucide-react";
+import { Menu, Plus } from "lucide-react";
 
 export default function TopBar({
   title,
@@ -11,56 +11,50 @@ export default function TopBar({
   const isConnected = health?.status === "ok" && health?.database === "connected";
 
   return (
-    <header className="sticky top-0 z-20 flex h-16 shrink-0 items-center justify-between gap-4 border-b border-slate-200/80 bg-white/95 px-4 backdrop-blur-sm sm:px-6 lg:px-8">
+    <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center justify-between gap-4 border-b border-zinc-200/80 bg-white px-4 sm:px-6 lg:px-8">
       <div className="flex min-w-0 items-center gap-3">
         <button
           type="button"
           onClick={onOpenMenu}
-          className="rounded-xl border border-slate-200 p-2 text-navy-700 hover:bg-slate-50 lg:hidden"
+          className="rounded-md border border-zinc-200 p-1.5 text-zinc-700 hover:bg-zinc-50 lg:hidden"
           aria-label="Open navigation menu"
         >
-          <Menu className="h-5 w-5" />
+          <Menu className="h-4 w-4" />
         </button>
-        <div className="min-w-0">
-          <h1 className="truncate text-lg font-bold tracking-tight text-navy-900 sm:text-xl">
+        <div className="flex min-w-0 items-baseline gap-2.5">
+          <h1 className="truncate text-[15px] font-semibold tracking-tight text-navy-900">
             {title}
           </h1>
           {subtitle && (
-            <p className="hidden truncate text-xs text-slate-500 sm:block">
+            <p className="hidden truncate text-xs text-zinc-400 md:block">
               {subtitle}
             </p>
           )}
         </div>
       </div>
 
-      <div className="flex shrink-0 items-center gap-3">
+      <div className="flex shrink-0 items-center gap-2.5">
         <Link
           to="/settings"
-          title="View backend API status in Settings"
-          className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
-            healthLoading
-              ? "border-slate-200 bg-slate-50 text-slate-500"
-              : isConnected
-              ? "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
-              : "border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100"
-          }`}
+          title="View backend and database status in Settings"
+          className="inline-flex items-center gap-1.5 rounded-md border border-zinc-200 bg-zinc-50 px-2.5 py-1 text-xs font-medium text-zinc-600 transition-colors hover:bg-zinc-100"
         >
-          {isConnected ? (
-            <Wifi className="h-3.5 w-3.5" />
-          ) : (
-            <WifiOff className="h-3.5 w-3.5" />
-          )}
+          <span
+            className={`h-1.5 w-1.5 rounded-full ${
+              healthLoading
+                ? "bg-zinc-400"
+                : isConnected
+                ? "bg-emerald-500"
+                : "bg-rose-500"
+            }`}
+          />
           <span className="hidden sm:inline">
-            {healthLoading
-              ? "Checking API..."
-              : isConnected
-              ? "API Connected"
-              : "API Offline"}
+            {healthLoading ? "Checking" : isConnected ? "Local API" : "Offline"}
           </span>
         </Link>
 
-        <Link to="/projects/new" className="btn-primary px-3.5 py-2 text-xs sm:text-sm">
-          <Plus className="h-4 w-4" />
+        <Link to="/projects/new" className="btn-primary px-3 py-1.5 text-xs">
+          <Plus className="h-3.5 w-3.5" />
           <span className="hidden sm:inline">New Project</span>
         </Link>
       </div>

@@ -2,6 +2,7 @@ from app.models.approval import Approval
 from app.models.brief import ProjectBrief
 from app.models.client import Client
 from app.models.evidence import EvidenceReference
+from app.models.live import ExtensionPairingCode, ExtensionToken, TranscriptChunk
 from app.models.meeting import Meeting
 from app.models.oauth_token import GoogleOAuthToken
 from app.models.project import Project
@@ -28,6 +29,9 @@ __all__ = [
     "Project",
     "Source",
     "Meeting",
+    "TranscriptChunk",
+    "ExtensionPairingCode",
+    "ExtensionToken",
     "TranscriptSuggestion",
     "Requirement",
     "RequirementHistory",

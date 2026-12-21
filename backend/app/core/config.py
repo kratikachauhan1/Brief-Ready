@@ -50,6 +50,44 @@ class Settings:
             "http://127.0.0.1:8000/api/integrations/google-meet/callback",
         ).strip()
     )
+    stt_provider: str = field(
+        default_factory=lambda: os.getenv("STT_PROVIDER", "faster-whisper").strip().lower()
+    )
+    whisper_model: str = field(
+        default_factory=lambda: os.getenv("WHISPER_MODEL", "small").strip()
+    )
+    whisper_device: str = field(
+        default_factory=lambda: os.getenv("WHISPER_DEVICE", "auto").strip().lower()
+    )
+    whisper_compute_type: str = field(
+        default_factory=lambda: os.getenv("WHISPER_COMPUTE_TYPE", "int8").strip()
+    )
+    whisper_language: str = field(
+        default_factory=lambda: os.getenv("WHISPER_LANGUAGE", "").strip()
+    )
+    whisper_model_dir: Path = field(
+        default_factory=lambda: Path(
+            os.getenv("WHISPER_MODEL_DIR", str(BASE_DIR / "models" / "whisper"))
+        )
+    )
+    whisper_min_disk_mb: int = field(
+        default_factory=lambda: int(os.getenv("WHISPER_MIN_DISK_MB", "1500"))
+    )
+    seed_sample_data_on_empty: bool = field(
+        default_factory=lambda: os.getenv("SEED_SAMPLE_DATA_ON_EMPTY", "true").strip().lower()
+        in {"1", "true", "yes", "on"}
+    )
+    recordings_dir: Path = field(
+        default_factory=lambda: Path(
+            os.getenv("RECORDINGS_DIR", str(BASE_DIR / "recordings"))
+        )
+    )
+    max_recording_upload_mb: int = field(
+        default_factory=lambda: int(os.getenv("MAX_RECORDING_UPLOAD_MB", "500"))
+    )
+    stt_max_minutes_per_meeting: int = field(
+        default_factory=lambda: int(os.getenv("STT_MAX_MINUTES_PER_MEETING", "120"))
+    )
 
 
 settings = Settings()

@@ -37,7 +37,7 @@ def list_projects(
     stmt = (
         select(Project)
         .options(selectinload(Project.client))
-        .where((Project.workspace_id == ws.id) | (Project.workspace_id.is_(None)))
+        .where(workspace_service.project_workspace_filter(Project, ws.id))
         .order_by(Project.updated_at.desc(), Project.id.desc())
     )
     if search and search.strip():
@@ -184,7 +184,7 @@ def get_project_detail(db: Session, project_id: int) -> Optional[ProjectDetail]:
         )
         .where(
             Project.id == project_id,
-            (Project.workspace_id == ws.id) | (Project.workspace_id.is_(None)),
+            workspace_service.project_workspace_filter(Project, ws.id),
         )
     )
     project = db.scalar(stmt)
@@ -355,7 +355,7 @@ def update_project(
     project = db.scalar(
         select(Project).where(
             Project.id == project_id,
-            (Project.workspace_id == ws.id) | (Project.workspace_id.is_(None)),
+            workspace_service.project_workspace_filter(Project, ws.id),
         )
     )
     if not project:
@@ -404,7 +404,7 @@ def delete_project(db: Session, project_id: int) -> bool:
     project = db.scalar(
         select(Project).where(
             Project.id == project_id,
-            (Project.workspace_id == ws.id) | (Project.workspace_id.is_(None)),
+            workspace_service.project_workspace_filter(Project, ws.id),
         )
     )
     if not project:
@@ -421,7 +421,7 @@ def add_source_to_project(
     project = db.scalar(
         select(Project).where(
             Project.id == project_id,
-            (Project.workspace_id == ws.id) | (Project.workspace_id.is_(None)),
+            workspace_service.project_workspace_filter(Project, ws.id),
         )
     )
     if not project:
@@ -482,7 +482,13 @@ def add_source_to_project(
 
 
 def list_project_sources(db: Session, project_id: int) -> Optional[List[Source]]:
-    project = db.get(Project, project_id)
+    ws = workspace_service.get_current_workspace(db)
+    project = db.scalar(
+        select(Project).where(
+            Project.id == project_id,
+            workspace_service.project_workspace_filter(Project, ws.id),
+        )
+    )
     if not project:
         return None
 
@@ -495,17 +501,34 @@ def list_project_sources(db: Session, project_id: int) -> Optional[List[Source]]
 
 
 def get_dashboard_stats(db: Session) -> DashboardStats:
-    total_projects = db.scalar(select(func.count(Project.id))) or 0
-    total_sources = db.scalar(select(func.count(Source.id))) or 0
-    requirements_extracted = db.scalar(select(func.count(Requirement.id))) or 0
+    ws = workspace_service.get_current_workspace(db)
+    ws_filter = workspace_service.project_workspace_filter(Project, ws.id)
+    ws_project_ids = select(Project.id).where(ws_filter)
+
+    total_projects = db.scalar(select(func.count(Project.id)).where(ws_filter)) or 0
+    total_sources = db.scalar(
+        select(func.count(Source.id)).where(Source.project_id.in_(ws_project_ids))
+    ) or 0
+    requirements_extracted = db.scalar(
+        select(func.count(Requirement.id)).where(Requirement.project_id.in_(ws_project_ids))
+    ) or 0
     missing_information = db.scalar(
-        select(func.count(Requirement.id)).where(Requirement.is_missing_info.is_(True))
+        select(func.count(Requirement.id)).where(
+            Requirement.project_id.in_(ws_project_ids),
+            Requirement.is_missing_info.is_(True),
+        )
     ) or 0
     conflicts_detected = db.scalar(
-        select(func.count(Requirement.id)).where(Requirement.has_conflict.is_(True))
+        select(func.count(Requirement.id)).where(
+            Requirement.project_id.in_(ws_project_ids),
+            Requirement.has_conflict.is_(True),
+        )
     ) or 0
     pending_approvals = db.scalar(
-        select(func.count(Approval.id)).where(Approval.decision == "pending")
+        select(func.count(Approval.id)).where(
+            Approval.project_id.in_(ws_project_ids),
+            Approval.decision == "pending",
+        )
     ) or 0
 
     return DashboardStats(

@@ -374,6 +374,38 @@ Priya: Should we include a blog section or defer it?
     assert after["dismissed_count"] == 1
 
 
+def test_paste_transcript_endpoint_and_duplicate_protection(tc_env):
+    tc, _, _ = tc_env
+    client, project = _create_client_and_project(tc)
+
+    pasted = (
+        "[00:00:05] Priya: We want dark mode on the dashboard.\n"
+        "[00:00:40] Alex: I will prototype it by 2026-12-29.\n"
+    )
+    r = tc.post(
+        "/api/transcripts/import-text",
+        json={
+            "text": pasted,
+            "project_id": project["id"],
+            "client_id": client["id"],
+            "meeting_title": "Extension Call",
+            "analyze": False,
+        },
+    )
+    assert r.status_code == 201, r.text
+    data = r.json()
+    assert data["file_format"] == "pasted"
+    assert data["speakers"] == ["Priya", "Alex"]
+    assert "dark mode" in data["raw_content"]
+
+    # Duplicate pasted transcript -> 409
+    dup = tc.post(
+        "/api/transcripts/import-text",
+        json={"text": pasted, "project_id": project["id"], "analyze": False},
+    )
+    assert dup.status_code == 409
+
+
 def test_migration_0002_preserves_pre0002_backup(tmp_path: Path):
     backup = Path(__file__).resolve().parent.parent / "briefready.pre0002.bak"
     if not backup.exists():

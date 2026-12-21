@@ -4,7 +4,8 @@ import {
   CheckSquare,
   FileText,
   FolderKanban,
-  LayoutDashboard,
+  HelpCircle,
+  LayoutGrid,
   MessageSquareText,
   Settings,
   Users,
@@ -12,103 +13,120 @@ import {
   X,
 } from "lucide-react";
 
-const NAV_ITEMS = [
-  { to: "/", label: "Dashboard", icon: LayoutDashboard, end: true },
+const WORKSPACE_ITEMS = [
+  { to: "/", label: "Overview", icon: LayoutGrid, end: true },
   { to: "/clients", label: "Clients", icon: Users },
   { to: "/projects", label: "Projects", icon: FolderKanban },
   { to: "/tasks", label: "Tasks", icon: CheckSquare },
   { to: "/meetings", label: "Meetings", icon: CalendarClock },
-  { to: "/conversations/new", label: "Conversation Input", icon: MessageSquareText },
+];
+
+const TOOL_ITEMS = [
+  { to: "/conversations/new", label: "Transcript Input", icon: MessageSquareText },
   { to: "/integrations/google-meet", label: "Google Meet", icon: Video },
+];
+
+const FOOTER_ITEMS = [
+  { to: "/help/extension", label: "Extension Setup", icon: HelpCircle },
   { to: "/settings", label: "Settings", icon: Settings },
 ];
+
+function NavItem({ to, label, icon: Icon, end, onClose }) {
+  return (
+    <NavLink
+      to={to}
+      end={end}
+      onClick={onClose}
+      className={({ isActive }) =>
+        `group flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-[13px] font-medium transition-colors ${
+          isActive
+            ? "bg-zinc-200/70 text-navy-900"
+            : "text-zinc-600 hover:bg-zinc-100 hover:text-navy-900"
+        }`
+      }
+    >
+      {({ isActive }) => (
+        <>
+          <Icon
+            className={`h-4 w-4 shrink-0 ${
+              isActive ? "text-navy-900" : "text-zinc-400 group-hover:text-zinc-600"
+            }`}
+          />
+          <span className="truncate">{label}</span>
+        </>
+      )}
+    </NavLink>
+  );
+}
 
 export default function Sidebar({ open, onClose }) {
   return (
     <>
       {open && (
         <div
-          className="fixed inset-0 z-30 bg-navy-950/50 backdrop-blur-[2px] lg:hidden"
+          className="fixed inset-0 z-30 bg-zinc-900/25 lg:hidden"
           onClick={onClose}
           aria-hidden="true"
         />
       )}
 
       <aside
-        className={`fixed inset-y-0 left-0 z-40 flex w-64 flex-col bg-navy-900 text-slate-200 transition-transform duration-200 ease-out lg:static lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-40 flex w-56 flex-col border-r border-zinc-200 bg-[#fbfbfc] transition-transform duration-150 ease-out lg:static lg:translate-x-0 ${
           open ? "translate-x-0" : "-translate-x-full"
         }`}
       >
-        <div className="flex h-16 items-center justify-between border-b border-white/10 px-5">
+        <div className="flex h-14 items-center justify-between border-b border-zinc-200/80 px-4">
           <NavLink
             to="/"
             onClick={onClose}
-            className="flex items-center gap-3 focus:outline-none"
+            className="flex items-center gap-2 focus:outline-none"
           >
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-brand-500 to-brand-700 text-white shadow-sm">
-              <FileText className="h-5 w-5" />
+            <div className="flex h-6 w-6 items-center justify-center rounded-md bg-navy-900 text-white">
+              <FileText className="h-3.5 w-3.5" />
             </div>
-            <div>
-              <p className="text-base font-bold tracking-tight text-white">
-                BriefReady
-              </p>
-              <p className="text-[11px] font-medium text-slate-400">
-                Client &amp; Project Workspace
-              </p>
-            </div>
+            <span className="text-[14px] font-semibold tracking-tight text-navy-900">
+              BriefReady
+            </span>
           </NavLink>
 
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1.5 text-slate-400 hover:bg-white/10 hover:text-white lg:hidden"
+            className="rounded-md p-1 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 lg:hidden"
             aria-label="Close navigation menu"
           >
-            <X className="h-5 w-5" />
+            <X className="h-4 w-4" />
           </button>
         </div>
 
-        <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-5">
-          <p className="mb-2 px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-            Workspace
-          </p>
-          {NAV_ITEMS.map(({ to, label, icon: Icon, end }) => (
-            <NavLink
-              key={to}
-              to={to}
-              end={end}
-              onClick={onClose}
-              className={({ isActive }) =>
-                `group flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors ${
-                  isActive
-                    ? "bg-brand-600 text-white shadow-sm"
-                    : "text-slate-300 hover:bg-white/10 hover:text-white"
-                }`
-              }
-            >
-              {({ isActive }) => (
-                <>
-                  <Icon
-                    className={`h-[18px] w-[18px] shrink-0 ${
-                      isActive
-                        ? "text-white"
-                        : "text-slate-400 group-hover:text-white"
-                    }`}
-                  />
-                  <span className="truncate">{label}</span>
-                </>
-              )}
-            </NavLink>
-          ))}
+        <nav className="flex-1 space-y-5 overflow-y-auto px-2.5 py-4">
+          <div>
+            <p className="mb-1.5 px-2.5 text-[11px] font-medium uppercase tracking-wider text-zinc-400">
+              Workspace
+            </p>
+            <div className="space-y-0.5">
+              {WORKSPACE_ITEMS.map((item) => (
+                <NavItem key={item.to} {...item} onClose={onClose} />
+              ))}
+            </div>
+          </div>
+
+          <div>
+            <p className="mb-1.5 px-2.5 text-[11px] font-medium uppercase tracking-wider text-zinc-400">
+              Capture
+            </p>
+            <div className="space-y-0.5">
+              {TOOL_ITEMS.map((item) => (
+                <NavItem key={item.to} {...item} onClose={onClose} />
+              ))}
+            </div>
+          </div>
         </nav>
 
-        <div className="border-t border-white/10 p-4">
-          <div className="rounded-xl border border-white/10 bg-navy-800/70 p-3.5">
-            <p className="text-xs font-semibold text-white">Local Workspace</p>
-            <p className="mt-1 text-xs leading-relaxed text-slate-300">
-              Manage clients, projects, tasks, milestones, feedback, and briefs in one place.
-            </p>
-          </div>
+        <div className="border-t border-zinc-200/80 px-2.5 py-3 space-y-0.5">
+          {FOOTER_ITEMS.map((item) => (
+            <NavItem key={item.to} {...item} onClose={onClose} />
+          ))}
         </div>
       </aside>
     </>

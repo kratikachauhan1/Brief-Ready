@@ -104,7 +104,7 @@ def schedule_meeting(
     project = db.scalar(
         select(Project).where(
             Project.id == payload.project_id,
-            (Project.workspace_id == ws.id) | (Project.workspace_id.is_(None)),
+            workspace_service.project_workspace_filter(Project, ws.id),
         )
     )
     if not project:

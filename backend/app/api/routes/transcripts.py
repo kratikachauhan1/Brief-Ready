@@ -10,6 +10,7 @@ from app.schemas.transcript import (
     ImportedTranscriptDetail,
     ImportedTranscriptSummary,
     SuggestionActionResponse,
+    TranscriptTextImportRequest,
 )
 from app.services import transcript_service
 
@@ -59,6 +60,44 @@ async def import_transcript(
             title=title,
             participants=participants,
             analyze=analyze,
+        )
+    except FileExistsError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+
+@router.post(
+    "/import-text",
+    response_model=ImportedTranscriptDetail,
+    status_code=status.HTTP_201_CREATED,
+)
+def import_pasted_transcript(
+    payload: TranscriptTextImportRequest,
+    db: Session = Depends(get_db),
+) -> ImportedTranscriptDetail:
+    """Import a pasted transcript (e.g. copied from extension) and run optional Gemini extraction."""
+    clean_text = payload.text.strip()
+    if not clean_text:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Pasted transcript text cannot be empty.",
+        )
+    fallback_title = payload.title or payload.meeting_title or "Pasted Transcript"
+    try:
+        return transcript_service.import_transcript_file(
+            db=db,
+            file_name="pasted-transcript.txt",
+            file_bytes=clean_text.encode("utf-8"),
+            project_id=payload.project_id,
+            client_id=payload.client_id,
+            meeting_title=payload.meeting_title,
+            meeting_date=payload.meeting_date,
+            meeting_ref=payload.meeting_ref,
+            title=fallback_title,
+            participants=payload.participants,
+            analyze=payload.analyze,
+            file_format_override="pasted",
         )
     except FileExistsError as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc

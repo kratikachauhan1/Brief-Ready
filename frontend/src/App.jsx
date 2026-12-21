@@ -8,8 +8,11 @@ import ClientsPage from "./pages/ClientsPage";
 import ConversationInputPage from "./pages/ConversationInputPage";
 import CreateProjectPage from "./pages/CreateProjectPage";
 import DashboardPage from "./pages/DashboardPage";
+import ExtensionGuidePage from "./pages/ExtensionGuidePage";
 import GoogleMeetPage from "./pages/GoogleMeetPage";
+import MeetingDetailPage from "./pages/MeetingDetailPage";
 import MeetingsPage from "./pages/MeetingsPage";
+import PrivacyPolicyPage from "./pages/PrivacyPolicyPage";
 import ProjectDetailPage from "./pages/ProjectDetailPage";
 import ProjectsPage from "./pages/ProjectsPage";
 import SettingsPage from "./pages/SettingsPage";
@@ -18,58 +21,73 @@ import TasksPage from "./pages/TasksPage";
 const PAGE_META = [
   {
     match: (path) => path === "/",
-    title: "Dashboard Overview",
-    subtitle: "Monitor saved projects and workspace readiness",
+    title: "Overview",
+    subtitle: "Active projects, upcoming meetings, deadlines, and pending work",
   },
   {
     match: (path) => path === "/clients",
     title: "Clients",
-    subtitle: "Manage client profiles, contacts, and relationships",
+    subtitle: "Client profiles, contacts, projects, and feedback",
   },
   {
     match: (path) => path.startsWith("/clients/"),
-    title: "Client Profile",
-    subtitle: "Projects, feedback, requirements, links, and activity history",
+    title: "Client",
+    subtitle: "Associated projects, feedback, links, and activity",
   },
   {
     match: (path) => path === "/projects",
     title: "Projects",
-    subtitle: "Search, filter, and track every client project",
+    subtitle: "Track active client engagements, priorities, and target dates",
   },
   {
     match: (path) => path === "/projects/new",
-    title: "Create New Project",
-    subtitle: "Link a client, set dates and priority, and attach context",
+    title: "New Project",
+    subtitle: "Create a project linked to a client",
   },
   {
     match: (path) => path.startsWith("/projects/"),
-    title: "Project Workspace",
-    subtitle: "Requirements, tasks, milestones, feedback, commitments, and history",
+    title: "Project",
+    subtitle: "Overview, brief, requirements, tasks, milestones, feedback, and meetings",
   },
   {
     match: (path) => path === "/tasks",
     title: "Tasks",
-    subtitle: "Track work across all client projects with Kanban and list views",
+    subtitle: "Action items across all client projects",
   },
   {
     match: (path) => path === "/meetings",
     title: "Meetings",
-    subtitle: "Schedule Google Meet calls linked to your clients and projects",
+    subtitle: "Schedule Google Meet calls and manage post-meeting transcription",
+  },
+  {
+    match: (path) => path.startsWith("/meetings/"),
+    title: "Meeting",
+    subtitle: "Recording upload, transcript, AI analysis, and approval queue",
   },
   {
     match: (path) => path === "/conversations/new",
-    title: "Conversation Input",
-    subtitle: "Save transcripts, emails, and notes to a project",
+    title: "Transcript Input",
+    subtitle: "Save notes, emails, or transcripts to a project",
   },
   {
     match: (path) => path === "/integrations/google-meet",
-    title: "Google Meet & Calendar Integration",
-    subtitle: "Connect Google Workspace to view Meet events and import transcripts",
+    title: "Google Meet",
+    subtitle: "Connect Google Calendar and import meeting transcripts",
+  },
+  {
+    match: (path) => path === "/help/extension" || path === "/extension",
+    title: "Extension Setup",
+    subtitle: "Download, install, connect, and troubleshoot the Chrome extension",
+  },
+  {
+    match: (path) => path === "/privacy",
+    title: "Privacy Policy",
+    subtitle: "Audio handling, local storage, Gemini analysis, and Google OAuth disclosures",
   },
   {
     match: (path) => path === "/settings",
     title: "Settings",
-    subtitle: "Workspace configuration, API health, and data export",
+    subtitle: "Workspace health, local Faster-Whisper model, and data export",
   },
 ];
 
@@ -94,16 +112,14 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    checkHealth().catch(() => {
-      // TopBar and pages render the offline state cleanly.
-    });
+    checkHealth().catch(() => {});
   }, [checkHealth]);
 
   const currentMeta =
     PAGE_META.find((item) => item.match(location.pathname)) || PAGE_META[0];
 
   return (
-    <div className="flex min-h-screen bg-slate-50">
+    <div className="flex min-h-screen bg-canvas">
       <Sidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} />
 
       <div className="flex min-w-0 flex-1 flex-col">
@@ -115,9 +131,10 @@ export default function App() {
           healthLoading={healthLoading}
         />
 
-        <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:px-8">
+        <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 lg:px-8">
           <Routes>
             <Route path="/" element={<DashboardPage health={health} />} />
+            <Route path="/dashboard" element={<Navigate to="/" replace />} />
             <Route path="/clients" element={<ClientsPage />} />
             <Route path="/clients/:clientId" element={<ClientDetailPage />} />
             <Route path="/projects" element={<ProjectsPage />} />
@@ -125,20 +142,16 @@ export default function App() {
             <Route path="/projects/:projectId" element={<ProjectDetailPage />} />
             <Route path="/tasks" element={<TasksPage />} />
             <Route path="/meetings" element={<MeetingsPage />} />
-            <Route
-              path="/conversations/new"
-              element={<ConversationInputPage />}
-            />
-            <Route
-              path="/integrations/google-meet"
-              element={<GoogleMeetPage />}
-            />
+            <Route path="/meetings/:meetingId" element={<MeetingDetailPage />} />
+            <Route path="/conversations/new" element={<ConversationInputPage />} />
+            <Route path="/integrations/google-meet" element={<GoogleMeetPage />} />
+            <Route path="/help/extension" element={<ExtensionGuidePage />} />
+            <Route path="/extension" element={<Navigate to="/help/extension" replace />} />
+            <Route path="/privacy" element={<PrivacyPolicyPage />} />
             <Route path="/history" element={<Navigate to="/projects" replace />} />
             <Route
               path="/settings"
-              element={
-                <SettingsPage health={health} onRefreshHealth={checkHealth} />
-              }
+              element={<SettingsPage health={health} onRefreshHealth={checkHealth} />}
             />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>

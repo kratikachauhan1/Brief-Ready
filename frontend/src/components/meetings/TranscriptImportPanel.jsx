@@ -36,7 +36,9 @@ export default function TranscriptImportPanel({
   const [loadingList, setLoadingList] = useState(true);
   const [loadingDetail, setLoadingDetail] = useState(false);
 
+  const [importMode, setImportMode] = useState("paste"); // paste | file
   const [file, setFile] = useState(null);
+  const [pastedText, setPastedText] = useState("");
   const [projectId, setProjectId] = useState(projects[0] ? String(projects[0].id) : "");
   const [clientId, setClientId] = useState("");
   const [meetingTitle, setMeetingTitle] = useState("");
@@ -114,37 +116,58 @@ export default function TranscriptImportPanel({
     setError("");
     setNotice("");
 
-    if (!file) {
-      setError("Please select a .txt, .docx, or .vtt transcript file.");
-      return;
-    }
     if (!projectId) {
       setError("Please select a target project.");
       return;
     }
 
-    const formData = new FormData();
-    formData.append("file", file);
-    formData.append("project_id", projectId);
-    if (clientId) formData.append("client_id", clientId);
-    if (meetingTitle.trim()) formData.append("meeting_title", meetingTitle.trim());
-    if (meetingDate) formData.append("meeting_date", meetingDate);
-    if (meetingRef.trim()) formData.append("meeting_ref", meetingRef.trim());
-    if (title.trim()) formData.append("title", title.trim());
-    if (participants.trim()) formData.append("participants", participants.trim());
-    formData.append("analyze", analyze ? "true" : "false");
+    if (importMode === "file" && !file) {
+      setError("Please select a .txt, .docx, or .vtt transcript file.");
+      return;
+    }
+    if (importMode === "paste" && !pastedText.trim()) {
+      setError("Please paste your transcript text before importing.");
+      return;
+    }
 
     setUploading(true);
     try {
-      const created = await api.importTranscriptFile(formData);
-      setFile(null);
+      let created;
+      if (importMode === "paste") {
+        created = await api.importTranscriptText({
+          text: pastedText.trim(),
+          project_id: Number(projectId),
+          client_id: clientId ? Number(clientId) : null,
+          meeting_title: meetingTitle.trim() || null,
+          meeting_date: meetingDate || null,
+          meeting_ref: meetingRef.trim() || null,
+          title: title.trim() || meetingTitle.trim() || "Pasted Transcript",
+          participants: participants.trim() || null,
+          analyze,
+        });
+        setPastedText("");
+      } else {
+        const formData = new FormData();
+        formData.append("file", file);
+        formData.append("project_id", projectId);
+        if (clientId) formData.append("client_id", clientId);
+        if (meetingTitle.trim()) formData.append("meeting_title", meetingTitle.trim());
+        if (meetingDate) formData.append("meeting_date", meetingDate);
+        if (meetingRef.trim()) formData.append("meeting_ref", meetingRef.trim());
+        if (title.trim()) formData.append("title", title.trim());
+        if (participants.trim()) formData.append("participants", participants.trim());
+        formData.append("analyze", analyze ? "true" : "false");
+        created = await api.importTranscriptFile(formData);
+        setFile(null);
+        const inputEl = document.getElementById("transcript-file-input");
+        if (inputEl) inputEl.value = "";
+      }
+
       setTitle("");
       setMeetingTitle("");
       setMeetingDate("");
       setMeetingRef("");
       setParticipants("");
-      const inputEl = document.getElementById("transcript-file-input");
-      if (inputEl) inputEl.value = "";
       setSelectedId(created.id);
       setDetail(created);
       await loadList();
@@ -232,7 +255,7 @@ export default function TranscriptImportPanel({
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div>
             <h3 className="text-base font-bold text-navy-900">
-              Manual Transcript Import (.txt, .docx, .vtt)
+              Import Transcript (Paste or Upload .txt, .docx, .vtt)
             </h3>
             <p className="mt-0.5 text-xs text-slate-600">
               Works with free personal Gmail accounts. Upload transcripts from Meet add-ons, notes, or manual files — speaker names and timestamps are preserved.
@@ -252,19 +275,69 @@ export default function TranscriptImportPanel({
           </div>
         ) : (
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            <div>
-              <label htmlFor="transcript-file-input" className="form-label">
-                Transcript File (.txt, .docx, .vtt) *
-              </label>
-              <input
-                id="transcript-file-input"
-                type="file"
-                accept=".txt,.docx,.vtt"
-                onChange={(e) => setFile(e.target.files?.[0] || null)}
-                className="form-input bg-white py-2 text-xs file:mr-3 file:rounded-lg file:border-0 file:bg-brand-50 file:px-3 file:py-1 file:text-xs file:font-semibold file:text-brand-700"
-                required
-              />
+            {/* Mode Switcher */}
+            <div className="flex flex-wrap items-center gap-2 sm:col-span-2 lg:col-span-3">
+              <div className="inline-flex rounded-xl border border-slate-200 bg-white p-0.5">
+                <button
+                  type="button"
+                  onClick={() => setImportMode("paste")}
+                  className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+                    importMode === "paste"
+                      ? "bg-navy-900 text-white"
+                      : "text-slate-600 hover:text-navy-900"
+                  }`}
+                >
+                  Paste Transcript
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setImportMode("file")}
+                  className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+                    importMode === "file"
+                      ? "bg-navy-900 text-white"
+                      : "text-slate-600 hover:text-navy-900"
+                  }`}
+                >
+                  Upload File (.txt, .docx, .vtt)
+                </button>
+              </div>
             </div>
+
+            {importMode === "paste" ? (
+              <div className="sm:col-span-2 lg:col-span-3">
+                <div className="mb-1 flex items-center justify-between">
+                  <label htmlFor="transcript-paste-input" className="form-label mb-0">
+                    Paste Transcript Text *
+                  </label>
+                  <span className="text-[11px] text-slate-400">
+                    {pastedText.length.toLocaleString()} characters
+                  </span>
+                </div>
+                <textarea
+                  id="transcript-paste-input"
+                  rows={7}
+                  value={pastedText}
+                  onChange={(e) => setPastedText(e.target.value)}
+                  placeholder={"Paste the transcript copied from the Chrome extension or notes here...\n\nExample:\n[00:00:12] Client: We need the homepage redesigned.\n[00:01:05] You: I will send wireframes by 2026-12-28."}
+                  className="form-input resize-y bg-white font-mono text-xs leading-relaxed"
+                  required
+                />
+              </div>
+            ) : (
+              <div>
+                <label htmlFor="transcript-file-input" className="form-label">
+                  Transcript File (.txt, .docx, .vtt) *
+                </label>
+                <input
+                  id="transcript-file-input"
+                  type="file"
+                  accept=".txt,.docx,.vtt"
+                  onChange={(e) => setFile(e.target.files?.[0] || null)}
+                  className="form-input bg-white py-2 text-xs file:mr-3 file:rounded-lg file:border-0 file:bg-brand-50 file:px-3 file:py-1 file:text-xs file:font-semibold file:text-brand-700"
+                  required
+                />
+              </div>
+            )}
 
             <div>
               <label htmlFor="tr-project" className="form-label">
