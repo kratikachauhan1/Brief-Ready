@@ -59,6 +59,6 @@ logs/
 backend/recordings/
 recordings/
 backend/models/
-models/
+/models/
 *.bin
 *.onnx
