@@ -112,7 +112,7 @@ class Settings:
         )
     )
     whisper_min_disk_mb: int = field(
-        default_factory=lambda: int(os.getenv("WHISPER_MIN_DISK_MB", "1500"))
+        default_factory=lambda: int(os.getenv("WHISPER_MIN_DISK_MB", "700"))
     )
     seed_sample_data_on_empty: bool = field(
         default_factory=lambda: os.getenv("SEED_SAMPLE_DATA_ON_EMPTY", "true").strip().lower()

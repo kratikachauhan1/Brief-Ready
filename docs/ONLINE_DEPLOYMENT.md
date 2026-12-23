@@ -51,7 +51,7 @@ GOOGLE_REDIRECT_URI=https://<your-service>.onrender.com/api/integrations/google-
 
 - `GEMINI_API_KEY` is used strictly server-side via the `x-goog-api-key` HTTP header (never sent in URL query params, logs, or frontend bundles).
 - On a free Render instance, the SQLite database resets after sleep/restart and re-seeds sample data automatically (`SEED_SAMPLE_DATA_ON_EMPTY=true`). Attach a paid disk mounted at `/var/data` (with `DATABASE_URL=sqlite:////var/data/briefready.db`) for persistent storage.
-- Local Faster-Whisper transcription is intentionally disabled on Render (`LOCAL_WHISPER_ENABLED=false`) to prevent memory crashes from downloading local model weights. All other features (clients, projects, tasks, milestones, feedback, commitments, requirements, checklists, client questions, PDF export, manual `.txt`/`.docx`/`.vtt`/pasted transcript import, Google Calendar/Meet OAuth, and Gemini AI analysis) work online identically to localhost.
+- Local Faster-Whisper transcription is intentionally disabled on Render (`LOCAL_WHISPER_ENABLED=false`) because it relies on locally cached model weights. All other features (clients, projects, tasks, milestones, feedback, commitments, requirements, checklists, client questions, PDF export, manual `.txt`/`.docx`/`.vtt`/pasted transcript import, Google Calendar/Meet OAuth, and Gemini AI analysis) work online identically to localhost.
 
 BriefReady was originally designed for local use. Use fictional data for a public classroom demo. Review the app's suitability for shared use before entering real client information. The browser extension was originally designed for a local backend and may need separate adaptation for a hosted URL.
 

@@ -6,8 +6,8 @@ $frontendDir = Join-Path $root "frontend"
 $venvPython = Join-Path $backendDir ".venv\Scripts\python.exe"
 
 if (-not (Test-Path $venvPython)) {
-  Write-Host "ERROR: Backend virtual environment not found. Run .\setup.bat first." -ForegroundColor Red
-  exit 1
+  Write-Host "Backend virtual environment missing. Running setup automatically..." -ForegroundColor Yellow
+  & (Join-Path $root "setup.ps1")
 }
 
 if (-not (Test-Path (Join-Path $frontendDir "node_modules"))) {

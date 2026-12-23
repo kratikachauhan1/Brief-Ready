@@ -198,15 +198,9 @@ npm.cmd run build
 
 ---
 
-## Troubleshooting
+## Setup Notes
 
-- **Backend won't start / venv missing (local Windows):** Run `.\setup.bat` from the repo root. *(Not needed on Render — Docker builds automatically.)*
-- **Model download failed (local only):** Check internet access & free disk space (`>=1.5 GB`), then retry in **Settings → Local Faster-Whisper Model** or run `scripts\setup_whisper.py`. *(On Render, local Faster-Whisper is intentionally disabled via `LOCAL_WHISPER_ENABLED=false` to avoid memory/disk crashes — use Manual Transcript Import or Google Meet Import instead.)*
-- **Upload failed after stopping a Meet recording:** Chunks stay buffered in Chrome IndexedDB — the extension targets your local backend (`http://127.0.0.1:8000`) by default. Start the local backend and click **Retry Upload** in the extension popup.
-- **Gemini analysis skipped:**
-  - *Local:* Add `GEMINI_API_KEY` (and optionally `GEMINI_MODEL=gemini-3.5-flash-lite`) to `backend/.env` and restart the backend.
-  - *Render:* Add `GEMINI_API_KEY` and `GEMINI_MODEL` under **Render → Service → Environment** (never commit keys to Git). The key is sent strictly server-side via the `x-goog-api-key` header. Saved transcripts remain intact and can be re-analyzed anytime.
-- **Google Meet / Calendar OAuth not configured:**
-  - *Local:* Add `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and `GOOGLE_REDIRECT_URI` (`http://127.0.0.1:8000/api/integrations/google-meet/callback`) to `backend/.env`.
-  - *Render:* Add `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in **Render → Environment** (Render automatically supplies `RENDER_EXTERNAL_URL` for `FRONTEND_URL` and `GOOGLE_REDIRECT_URI`, or set them explicitly to your `https://<service>.onrender.com` URL).
-  - In **Google Cloud Console**, enable **Google Calendar API** and **Google Meet REST API**, add the exact callback URL to **Authorized redirect URIs**, and add your Google account under **Test users** if the consent screen is in Testing mode.
+- **Automatic local bootstrap:** `.\start-dev.bat` automatically runs `setup.ps1` if the virtual environment is missing and creates `.env` files from examples on first run.
+- **Resilient uploads:** Recordings recorded with the Chrome extension are buffered safely in IndexedDB with idempotent retry support until confirmed by the backend.
+- **Gemini & Google OAuth:** Configure keys in `backend/.env` for local runs or in **Render → Environment** for hosted deployments (never committed to Git).
+- **Cloud deployment:** On Render, `LOCAL_WHISPER_ENABLED=false` disables local model downloads while keeping project management, requirement review, PDF export, transcript import, Google Calendar/Meet OAuth, and Gemini AI analysis fully active.

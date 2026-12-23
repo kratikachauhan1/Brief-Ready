@@ -247,10 +247,10 @@ def ensure_model_ready(*, verify_load: bool = True, model_name: Optional[str] = 
         )
         return cached
 
-    # Check available disk space before downloading
+    # Ensure enough free disk space for the model (~1.4x model size) before downloading
     _write_status("checking", f"Checking disk space for model '{target_model}'...")
     free_mb = check_disk_space_mb(cache_dir)
-    required_mb = max(settings.whisper_min_disk_mb, int(MODEL_SIZE_HINTS_MB.get(target_model, 500) * 1.6))
+    required_mb = max(settings.whisper_min_disk_mb, int(MODEL_SIZE_HINTS_MB.get(target_model, 500) * 1.4))
     if free_mb < required_mb:
         err = (
             f"Insufficient disk space in {cache_dir}: {free_mb:.0f} MB free, "
