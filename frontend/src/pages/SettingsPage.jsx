@@ -173,7 +173,12 @@ export default function SettingsPage({ health, onRefreshHealth }) {
           <button
             type="button"
             onClick={handlePrepareModel}
-            disabled={preparingModel || modelBusy || !modelStatus?.faster_whisper_installed}
+            disabled={
+              preparingModel ||
+              modelBusy ||
+              modelStatus?.status === "disabled_on_cloud" ||
+              !modelStatus?.faster_whisper_installed
+            }
             className="btn-primary px-3 py-1.5 text-xs"
           >
             {modelBusy || preparingModel ? (
@@ -181,7 +186,11 @@ export default function SettingsPage({ health, onRefreshHealth }) {
             ) : (
               <HardDrive className="h-3.5 w-3.5" />
             )}
-            {modelStatus?.model_cached ? "Verify Model" : "Download Model"}
+            {modelStatus?.status === "disabled_on_cloud"
+              ? "Local Only"
+              : modelStatus?.model_cached
+                ? "Verify Model"
+                : "Download Model"}
           </button>
         </div>
 
@@ -230,7 +239,7 @@ export default function SettingsPage({ health, onRefreshHealth }) {
               Gemini Analysis: {txConfig?.gemini_configured ? "Configured" : "Not configured"}
             </p>
             <p className="mt-1">
-              Audio capture and Faster-Whisper transcription run strictly locally. Transcript suggestion extraction uses the external <strong>Google Gemini API</strong> (requires internet and each developer&rsquo;s own <code>GEMINI_API_KEY</code> in <code>backend/.env</code>). If unavailable, transcripts remain saved locally and can be re-analyzed later.
+              Audio capture and Faster-Whisper transcription run strictly locally. Transcript and requirement analysis use the external <strong>Google Gemini API</strong> (configured server-side via <code>GEMINI_API_KEY</code> in <code>backend/.env</code> locally or environment variables on Render). API keys are never sent to the browser. If unavailable, transcripts remain saved and can be re-analyzed later.
             </p>
           </div>
         </div>

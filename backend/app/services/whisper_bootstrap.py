@@ -116,6 +116,29 @@ def find_cached_model_path(model_name: Optional[str] = None) -> Optional[Path]:
 
 def get_model_status() -> dict:
     """Return live, honest status of the local Faster-Whisper package & cached model."""
+    if not settings.local_whisper_enabled:
+        return {
+            "faster_whisper_installed": is_faster_whisper_installed(),
+            "model_name": settings.whisper_model,
+            "estimated_size_mb": MODEL_SIZE_HINTS_MB.get(settings.whisper_model, 500),
+            "model_dir": str(settings.whisper_model_dir),
+            "model_cached": False,
+            "model_path": None,
+            "device": "disabled",
+            "compute_type": "cloud",
+            "free_disk_mb": 0.0,
+            "min_disk_mb": settings.whisper_min_disk_mb,
+            "status": "disabled_on_cloud",
+            "message": (
+                "Local Faster-Whisper is disabled on this hosted deployment. "
+                "All other features work normally — use Manual Transcript Import "
+                "(.txt, .docx, .vtt, or pasted text) or Google Meet Import with Gemini AI analysis."
+            ),
+            "error": None,
+            "requires_internet_on_first_download": False,
+            "updated_at": utc_now().isoformat(),
+        }
+
     installed = is_faster_whisper_installed()
     model_name = settings.whisper_model
     cache_dir = get_model_cache_dir()
@@ -190,6 +213,14 @@ def ensure_model_ready(*, verify_load: bool = True, model_name: Optional[str] = 
     Checks disk space before downloading, caches in backend/models/whisper (gitignored),
     never re-downloads when already cached, and verifies usability.
     """
+    if not settings.local_whisper_enabled:
+        msg = (
+            "Local Faster-Whisper is disabled in cloud deployment. "
+            "Use Manual Transcript Import or Google Meet Import instead."
+        )
+        _write_status("disabled_on_cloud", msg, None)
+        raise RuntimeError(msg)
+
     if not is_faster_whisper_installed():
         msg = (
             "faster-whisper is not installed in backend/.venv. "
@@ -265,6 +296,8 @@ def ensure_model_ready(*, verify_load: bool = True, model_name: Optional[str] = 
 
 def start_background_prepare(verify_load: bool = True) -> dict:
     """Start model download & verification in a background thread so HTTP requests never block."""
+    if not settings.local_whisper_enabled:
+        return get_model_status()
     global _download_thread
     with _bootstrap_lock:
         if _download_thread and _download_thread.is_alive():

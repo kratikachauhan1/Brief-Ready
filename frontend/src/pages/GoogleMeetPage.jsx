@@ -364,7 +364,9 @@ export default function GoogleMeetPage() {
             <div className="rounded-2xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-900">
               <p className="font-bold">Google OAuth credentials are not configured yet</p>
               <p className="mt-1 text-xs">
-                Add <code>GOOGLE_CLIENT_ID</code> and <code>GOOGLE_CLIENT_SECRET</code> to <code>backend/.env</code>. Manual transcript import below works immediately without Google OAuth.
+                Add <code>GOOGLE_CLIENT_ID</code> and <code>GOOGLE_CLIENT_SECRET</code> to{" "}
+                <code>backend/.env</code> (local) or Render Environment Variables (cloud). Manual
+                transcript import below works immediately without Google OAuth.
               </p>
             </div>
           )}

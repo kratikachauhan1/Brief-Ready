@@ -64,8 +64,12 @@ def _require_ext_token(db: Session, authorization: Optional[str]):
 @router.get("/transcription/config", response_model=TranscriptionConfigResponse)
 def get_transcription_config() -> TranscriptionConfigResponse:
     """Expose non-secret local Faster-Whisper and Gemini readiness."""
-    fw_ok = whisper_service.is_faster_whisper_installed()
-    device, compute_type = whisper_bootstrap.detect_compute_device(settings.whisper_device)
+    fw_ok = settings.local_whisper_enabled and whisper_service.is_faster_whisper_installed()
+    device, compute_type = (
+        whisper_bootstrap.detect_compute_device(settings.whisper_device)
+        if settings.local_whisper_enabled
+        else ("disabled", "cloud")
+    )
     return TranscriptionConfigResponse(
         mode="post_meeting",
         stt_provider="faster-whisper",
@@ -199,6 +203,15 @@ async def _handle_upload_recording(
     duration_seconds: Optional[float],
     run_gemini: bool,
 ) -> RecordingUploadResponse:
+    if not settings.local_whisper_enabled:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=(
+                "Local Faster-Whisper audio transcription is disabled on this hosted deployment. "
+                "Please use Manual Transcript Import (.txt, .docx, .vtt, or pasted text) or "
+                "Google Meet Import instead — Gemini AI analysis works normally."
+            ),
+        )
     raw_bytes = await file.read()
     try:
         meta, is_dup = whisper_service.save_uploaded_recording(

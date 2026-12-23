@@ -164,10 +164,11 @@ Never commit `.env`, `*.db`, `*.bak`, `backend/recordings/`, or `backend/models/
 | `WHISPER_MODEL` | `small` | `tiny`, `base`, `small`, `medium`, or `large-v3` |
 | `WHISPER_DEVICE` | `auto` | `auto`, `cpu`, or `cuda` |
 | `WHISPER_COMPUTE_TYPE` | `int8` | `int8` (CPU) or `float16` (GPU) |
-| `GEMINI_API_KEY` | Optional | Enables Gemini requirement & suggestion extraction |
-| `GEMINI_MODEL` | `gemini-2.5-flash` | Gemini model ID |
+| `GEMINI_API_KEY` | Optional | Enables Gemini requirement & suggestion extraction (server-side only; never exposed to browser) |
+| `GEMINI_MODEL` | `gemini-3.5-flash-lite` | Gemini model ID |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Optional | Enables Google Calendar & Meet OAuth 2.0 integration |
-| `GOOGLE_REDIRECT_URI` | `http://127.0.0.1:8000/api/integrations/google-meet/callback` | OAuth callback URL matching Google Cloud Console |
+| `GOOGLE_REDIRECT_URI` | Auto on Render (`RENDER_EXTERNAL_URL`), else `http://127.0.0.1:8000/api/integrations/google-meet/callback` | OAuth callback URL matching Google Cloud Console |
+| `LOCAL_WHISPER_ENABLED` | `true` locally / `false` on Render (`APP_ENV=production`) | Disables local Faster-Whisper downloads on cloud deployments |
 
 ---
 
@@ -183,9 +184,9 @@ BriefReady includes a multi-stage `Dockerfile` that builds the React frontend an
 ## Testing & Verification
 
 ```powershell
-# Backend test suite (isolated temp SQLite database)
+# Backend test suite (isolated temp SQLite database; excludes stale Deepgram test file)
 cd backend
-.\.venv\Scripts\python.exe -m pytest -v
+.\.venv\Scripts\python.exe -m pytest -v --ignore=tests/test_phase_c_live.py
 
 # Frontend production build
 cd frontend
@@ -199,8 +200,13 @@ npm.cmd run build
 
 ## Troubleshooting
 
-- **Backend won't start / venv missing:** Run `.\setup.bat` from the repo root.
-- **Model download failed:** Check internet access & free disk space (`>=1.5 GB`), then retry in **Settings → Local Faster-Whisper Model** or run `scripts\setup_whisper.py`.
-- **Upload failed after stopping a Meet recording:** Chunks stay buffered in Chrome IndexedDB — start the backend on port `8000` and click **Retry Upload** in the extension popup.
-- **Gemini analysis skipped:** Add `GEMINI_API_KEY` to `backend/.env` and restart the backend; saved transcripts remain intact and can be re-analyzed anytime.
-- **Google Meet OAuth not configured:** Add `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and `GOOGLE_REDIRECT_URI` to `backend/.env`, enable **Google Calendar API** and **Google Meet REST API** in Google Cloud Console, and restart the backend.
+- **Backend won't start / venv missing (local Windows):** Run `.\setup.bat` from the repo root. *(Not needed on Render — Docker builds automatically.)*
+- **Model download failed (local only):** Check internet access & free disk space (`>=1.5 GB`), then retry in **Settings → Local Faster-Whisper Model** or run `scripts\setup_whisper.py`. *(On Render, local Faster-Whisper is intentionally disabled via `LOCAL_WHISPER_ENABLED=false` to avoid memory/disk crashes — use Manual Transcript Import or Google Meet Import instead.)*
+- **Upload failed after stopping a Meet recording:** Chunks stay buffered in Chrome IndexedDB — the extension targets your local backend (`http://127.0.0.1:8000`) by default. Start the local backend and click **Retry Upload** in the extension popup.
+- **Gemini analysis skipped:**
+  - *Local:* Add `GEMINI_API_KEY` (and optionally `GEMINI_MODEL=gemini-3.5-flash-lite`) to `backend/.env` and restart the backend.
+  - *Render:* Add `GEMINI_API_KEY` and `GEMINI_MODEL` under **Render → Service → Environment** (never commit keys to Git). The key is sent strictly server-side via the `x-goog-api-key` header. Saved transcripts remain intact and can be re-analyzed anytime.
+- **Google Meet / Calendar OAuth not configured:**
+  - *Local:* Add `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and `GOOGLE_REDIRECT_URI` (`http://127.0.0.1:8000/api/integrations/google-meet/callback`) to `backend/.env`.
+  - *Render:* Add `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in **Render → Environment** (Render automatically supplies `RENDER_EXTERNAL_URL` for `FRONTEND_URL` and `GOOGLE_REDIRECT_URI`, or set them explicitly to your `https://<service>.onrender.com` URL).
+  - In **Google Cloud Console**, enable **Google Calendar API** and **Google Meet REST API**, add the exact callback URL to **Authorized redirect URIs**, and add your Google account under **Test users** if the consent screen is in Testing mode.

@@ -17,7 +17,7 @@ class TranscriptionConfigResponse(BaseModel):
     whisper_compute_type: str = "int8"
     language: str = "auto"
     gemini_configured: bool = False
-    gemini_model: str = "gemini-2.5-flash"
+    gemini_model: str = "gemini-3.5-flash-lite"
     max_minutes_per_meeting: int = 120
     max_recording_upload_mb: int = 500
     # Kept optional for UI compatibility

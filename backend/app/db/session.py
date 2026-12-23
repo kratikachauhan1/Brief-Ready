@@ -1,4 +1,5 @@
 from collections.abc import Generator
+from pathlib import Path
 
 from sqlalchemy import create_engine, event, inspect, text
 from sqlalchemy.engine import Engine
@@ -8,6 +9,12 @@ from app.core.config import settings
 from app.db.base import Base
 
 is_sqlite = settings.database_url.startswith("sqlite")
+if is_sqlite and ":memory:" not in settings.database_url:
+    raw_sqlite_path = settings.database_url.split("sqlite:///", 1)[-1].split("?", 1)[0]
+    if raw_sqlite_path:
+        db_parent = Path(raw_sqlite_path).parent
+        if str(db_parent) not in {"", "."}:
+            db_parent.mkdir(parents=True, exist_ok=True)
 connect_args = {"check_same_thread": False} if is_sqlite else {}
 
 engine = create_engine(

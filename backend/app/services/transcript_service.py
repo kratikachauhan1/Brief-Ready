@@ -137,7 +137,7 @@ def extract_suggestions_for_source(
     source, project = _get_source_with_context(db, source_id, ws.id)
 
     api_key = ai_extraction.settings.gemini_api_key
-    model = ai_extraction.settings.gemini_model or "gemini-2.5-flash"
+    model = ai_extraction.settings.gemini_model or "gemini-3.5-flash-lite"
 
     if not api_key:
         return AnalysisResultSummary(
@@ -147,7 +147,7 @@ def extract_suggestions_for_source(
             verified_evidence_count=0,
             unverified_evidence_count=0,
             message=(
-                "GEMINI_API_KEY is not configured in backend/.env. "
+                "GEMINI_API_KEY is not configured on the backend server. "
                 "Transcript was saved without AI extraction."
             ),
         )

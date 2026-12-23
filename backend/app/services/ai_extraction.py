@@ -267,16 +267,18 @@ def _call_gemini_raw_json(
     try:
         response = client.post(
             url,
-            params={"key": api_key},
             json=payload,
-            headers={"Content-Type": "application/json"},
+            headers={
+                "Content-Type": "application/json",
+                "x-goog-api-key": api_key,
+            },
         )
     finally:
         if own_client:
             client.close()
 
     if response.status_code >= 400:
-        detail = response.text[:300]
+        detail = response.text[:300].replace(api_key, "[REDACTED]") if api_key else response.text[:300]
         raise RuntimeError(f"Gemini API error ({response.status_code}): {detail}")
 
     data = response.json()
@@ -533,7 +535,7 @@ def analyze_source(
         raise ValueError(f"Source {source_id} not found for project {project_id}.")
 
     api_key = settings.gemini_api_key
-    model = settings.gemini_model or "gemini-2.5-flash"
+    model = settings.gemini_model or "gemini-3.5-flash-lite"
 
     if not api_key:
         return AnalysisResultSummary(
@@ -543,7 +545,7 @@ def analyze_source(
             verified_evidence_count=0,
             unverified_evidence_count=0,
             message=(
-                "GEMINI_API_KEY is not configured in backend/.env. "
+                "GEMINI_API_KEY is not configured on the backend server. "
                 "Source was saved without AI extraction."
             ),
         )

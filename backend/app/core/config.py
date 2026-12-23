@@ -13,27 +13,72 @@ def _parse_origins(raw: str) -> List[str]:
     return [origin.strip() for origin in raw.split(",") if origin.strip()]
 
 
+def _normalize_database_url(raw: str) -> str:
+    url = raw.strip()
+    if url.startswith("postgres://"):
+        return "postgresql://" + url[len("postgres://") :]
+    return url
+
+
+def _default_frontend_url() -> str:
+    explicit = os.getenv("FRONTEND_URL", "").strip()
+    if explicit:
+        return explicit.rstrip("/")
+    render_url = os.getenv("RENDER_EXTERNAL_URL", "").strip()
+    if render_url:
+        return render_url.rstrip("/")
+    return "http://127.0.0.1:5173"
+
+
+def _default_google_redirect_uri() -> str:
+    explicit = os.getenv("GOOGLE_REDIRECT_URI", "").strip()
+    if explicit:
+        return explicit
+    render_url = os.getenv("RENDER_EXTERNAL_URL", "").strip()
+    if render_url:
+        return f"{render_url.rstrip('/')}/api/integrations/google-meet/callback"
+    return "http://127.0.0.1:8000/api/integrations/google-meet/callback"
+
+
+def _default_cors_origins() -> List[str]:
+    origins = _parse_origins(
+        os.getenv(
+            "CORS_ORIGINS",
+            "http://localhost:5173,http://127.0.0.1:5173",
+        )
+    )
+    for extra in (_default_frontend_url(), os.getenv("RENDER_EXTERNAL_URL", "").strip().rstrip("/")):
+        if extra and extra not in origins:
+            origins.append(extra)
+    return origins
+
+
+def _default_local_whisper_enabled() -> bool:
+    explicit = os.getenv("LOCAL_WHISPER_ENABLED", "").strip().lower()
+    if explicit in {"1", "true", "yes", "on"}:
+        return True
+    if explicit in {"0", "false", "no", "off"}:
+        return False
+    # Disable local Faster-Whisper model downloads automatically in cloud deployments (e.g., Render).
+    is_render = os.getenv("RENDER", "").strip().lower() in {"1", "true", "yes"}
+    is_prod = os.getenv("APP_ENV", "development").strip().lower() == "production"
+    return not (is_render or is_prod)
+
+
 @dataclass(frozen=True)
 class Settings:
     app_name: str = field(default_factory=lambda: os.getenv("APP_NAME", "BriefReady API"))
     app_version: str = "0.2.0"
     app_env: str = field(default_factory=lambda: os.getenv("APP_ENV", "development"))
     database_url: str = field(
-        default_factory=lambda: os.getenv(
-            "DATABASE_URL", f"sqlite:///{(BASE_DIR / 'briefready.db').as_posix()}"
-        )
-    )
-    cors_origins: List[str] = field(
-        default_factory=lambda: _parse_origins(
+        default_factory=lambda: _normalize_database_url(
             os.getenv(
-                "CORS_ORIGINS",
-                "http://localhost:5173,http://127.0.0.1:5173",
+                "DATABASE_URL", f"sqlite:///{(BASE_DIR / 'briefready.db').as_posix()}"
             )
         )
     )
-    frontend_url: str = field(
-        default_factory=lambda: os.getenv("FRONTEND_URL", "http://127.0.0.1:5173").rstrip("/")
-    )
+    cors_origins: List[str] = field(default_factory=_default_cors_origins)
+    frontend_url: str = field(default_factory=_default_frontend_url)
     gemini_api_key: str = field(default_factory=lambda: os.getenv("GEMINI_API_KEY", "").strip())
     gemini_model: str = field(
         default_factory=lambda: os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite").strip()
@@ -44,12 +89,8 @@ class Settings:
     google_client_secret: str = field(
         default_factory=lambda: os.getenv("GOOGLE_CLIENT_SECRET", "").strip()
     )
-    google_redirect_uri: str = field(
-        default_factory=lambda: os.getenv(
-            "GOOGLE_REDIRECT_URI",
-            "http://127.0.0.1:8000/api/integrations/google-meet/callback",
-        ).strip()
-    )
+    google_redirect_uri: str = field(default_factory=_default_google_redirect_uri)
+    local_whisper_enabled: bool = field(default_factory=_default_local_whisper_enabled)
     stt_provider: str = field(
         default_factory=lambda: os.getenv("STT_PROVIDER", "faster-whisper").strip().lower()
     )

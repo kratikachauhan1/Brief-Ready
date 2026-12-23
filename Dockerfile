@@ -13,4 +13,5 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY backend/app ./app
 COPY --from=frontend-build /app/frontend/dist /app/frontend/dist
 ENV APP_ENV=production
+ENV LOCAL_WHISPER_ENABLED=false
 CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}"]
