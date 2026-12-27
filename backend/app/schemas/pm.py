@@ -202,6 +202,11 @@ class TaskResponse(ORMModel):
     is_overdue: bool = False
     completed_at: Optional[datetime] = None
     notes: Optional[str] = None
+    origin_type: Optional[str] = None
+    origin_quote: Optional[str] = None
+    origin_speaker: Optional[str] = None
+    origin_timestamp: Optional[str] = None
+    why_created: Optional[str] = None
     position: int = 0
     created_at: datetime
     updated_at: datetime

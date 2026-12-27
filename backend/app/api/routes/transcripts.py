@@ -10,6 +10,9 @@ from app.schemas.transcript import (
     ImportedTranscriptDetail,
     ImportedTranscriptSummary,
     SuggestionActionResponse,
+    TranscriptSuggestionApproveRequest,
+    TranscriptSuggestionResponse,
+    TranscriptSuggestionUpdateRequest,
     TranscriptTextImportRequest,
 )
 from app.services import transcript_service
@@ -127,16 +130,32 @@ def re_extract_transcript(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
 
 
+@router.patch(
+    "/suggestions/{suggestion_id}",
+    response_model=TranscriptSuggestionResponse,
+)
+def edit_suggestion(
+    suggestion_id: int,
+    payload: TranscriptSuggestionUpdateRequest,
+    db: Session = Depends(get_db),
+) -> TranscriptSuggestionResponse:
+    try:
+        return transcript_service.update_suggestion(db, suggestion_id, payload)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+
 @router.post(
     "/suggestions/{suggestion_id}/approve",
     response_model=SuggestionActionResponse,
 )
 def approve_suggestion(
     suggestion_id: int,
+    payload: Optional[TranscriptSuggestionApproveRequest] = None,
     db: Session = Depends(get_db),
 ) -> SuggestionActionResponse:
     try:
-        return transcript_service.approve_suggestion(db, suggestion_id)
+        return transcript_service.approve_suggestion(db, suggestion_id, payload=payload)
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
 

@@ -414,12 +414,135 @@ export const api = {
     }),
   extractTranscript: (sourceId) =>
     request(`/transcripts/${sourceId}/extract`, { method: "POST" }),
-  approveSuggestion: (suggestionId) =>
+  editSuggestion: (suggestionId, payload) =>
+    request(`/transcripts/suggestions/${suggestionId}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+  approveSuggestion: (suggestionId, payload = null) =>
     request(`/transcripts/suggestions/${suggestionId}/approve`, {
       method: "POST",
+      ...(payload ? { body: JSON.stringify(payload) } : {}),
     }),
   dismissSuggestion: (suggestionId) =>
     request(`/transcripts/suggestions/${suggestionId}/dismiss`, {
       method: "POST",
     }),
+
+  // Round 3: Audio Recording Upload & Intelligence
+  listAudioRecordings: (projectId = null) => {
+    const qs = projectId ? `?project_id=${encodeURIComponent(projectId)}` : "";
+    return request(`/audio${qs}`);
+  },
+  getAudioRecording: (recordingId) => request(`/audio/${recordingId}`),
+  uploadAudioRecordingWithProgress: (formData, onProgress) =>
+    new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open("POST", `${API_BASE_URL}/audio/upload`);
+      xhr.upload.onprogress = (ev) => {
+        if (ev.lengthComputable && typeof onProgress === "function") {
+          onProgress(Math.round((ev.loaded / ev.total) * 100));
+        }
+      };
+      xhr.onload = () => {
+        let data = {};
+        try {
+          data = JSON.parse(xhr.responseText || "{}");
+        } catch {
+          // ignore
+        }
+        if (xhr.status >= 200 && xhr.status < 300) {
+          resolve(data);
+        } else {
+          const err = new Error(data.detail || `Audio upload failed (${xhr.status})`);
+          err.status = xhr.status;
+          reject(err);
+        }
+      };
+      xhr.onerror = () => reject(new Error("Network error during audio upload."));
+      xhr.send(formData);
+    }),
+  retryAudioRecording: (recordingId, runGemini = true) =>
+    request(`/audio/${recordingId}/retry?run_gemini=${runGemini ? "true" : "false"}`, {
+      method: "POST",
+    }),
+  extractAudioRecording: (recordingId) =>
+    request(`/audio/${recordingId}/extract`, { method: "POST" }),
+  deleteAudioRecording: (recordingId) =>
+    request(`/audio/${recordingId}`, { method: "DELETE" }),
+  getAudioStreamUrl: (recordingId) => `${API_BASE_URL}/audio/${recordingId}/stream`,
+  getAudioDownloadUrl: (recordingId) => `${API_BASE_URL}/audio/${recordingId}/download`,
+
+  // Round 3: WhatsApp Chat Import & Intelligence
+  listWhatsAppImports: (projectId = null) => {
+    const qs = projectId ? `?project_id=${encodeURIComponent(projectId)}` : "";
+    return request(`/whatsapp${qs}`);
+  },
+  getWhatsAppImport: (importId) => request(`/whatsapp/${importId}`),
+  previewWhatsAppFile: async (formData) => {
+    const response = await fetch(`${API_BASE_URL}/whatsapp/preview`, {
+      method: "POST",
+      body: formData,
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const err = new Error(data.detail || `Preview failed (${response.status})`);
+      err.status = response.status;
+      throw err;
+    }
+    return data;
+  },
+  importWhatsAppFile: async (formData) => {
+    const response = await fetch(`${API_BASE_URL}/whatsapp/import`, {
+      method: "POST",
+      body: formData,
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const err = new Error(data.detail || `Import failed (${response.status})`);
+      err.status = response.status;
+      throw err;
+    }
+    return data;
+  },
+  analyzeWhatsAppImport: (importId) =>
+    request(`/whatsapp/${importId}/analyze`, { method: "POST" }),
+  deleteWhatsAppImport: (importId) =>
+    request(`/whatsapp/${importId}`, { method: "DELETE" }),
+
+  // Round 3: Unified Timeline, Scope Change & Conflict Intelligence
+  getIntelligenceOverview: (projectId) =>
+    request(`/projects/${projectId}/intelligence/overview`),
+  getProjectTimeline: (projectId, params = {}) => {
+    const q = new URLSearchParams();
+    if (params.kind && params.kind !== "all") q.set("kind", params.kind);
+    if (params.search) q.set("search", params.search);
+    if (params.order) q.set("order", params.order);
+    const qs = q.toString();
+    return request(`/projects/${projectId}/timeline${qs ? `?${qs}` : ""}`);
+  },
+  listChangeAlerts: (projectId, params = {}) => {
+    const q = new URLSearchParams();
+    if (params.kind && params.kind !== "all") q.set("kind", params.kind);
+    if (params.status && params.status !== "all") q.set("status", params.status);
+    const qs = q.toString();
+    return request(`/projects/${projectId}/change-alerts${qs ? `?${qs}` : ""}`);
+  },
+  detectProjectChanges: (projectId, focusSourceId = null) => {
+    const qs = focusSourceId ? `?focus_source_id=${focusSourceId}` : "";
+    return request(`/projects/${projectId}/change-alerts/detect${qs}`, {
+      method: "POST",
+    });
+  },
+  decideChangeAlert: (projectId, alertId, payload) =>
+    request(`/projects/${projectId}/change-alerts/${alertId}/decide`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  listAuditLogs: (projectId, limit = 100) =>
+    request(`/projects/${projectId}/audit-logs?limit=${limit}`),
+  checkSimilarTasks: (projectId, title, description = "") => {
+    const q = new URLSearchParams({ title, description });
+    return request(`/projects/${projectId}/tasks/similar?${q.toString()}`);
+  },
 };

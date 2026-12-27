@@ -64,6 +64,19 @@ def _ensure_sqlite_columns() -> None:
         "evidence_references": {
             "is_verified": "BOOLEAN NOT NULL DEFAULT 0",
         },
+        "transcript_suggestions": {
+            "classification": "VARCHAR(40) NOT NULL DEFAULT 'unspecified'",
+            "source_date_label": "VARCHAR(80)",
+            "edited_by_user": "BOOLEAN NOT NULL DEFAULT 0",
+            "linked_task_id": "INTEGER REFERENCES tasks(id) ON DELETE SET NULL",
+        },
+        "tasks": {
+            "origin_type": "VARCHAR(50)",
+            "origin_quote": "TEXT",
+            "origin_speaker": "VARCHAR(150)",
+            "origin_timestamp": "VARCHAR(80)",
+            "why_created": "TEXT",
+        },
     }
 
     inspector = inspect(engine)

@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { FolderPlus, MessageSquareText } from "lucide-react";
+import { FileAudio, FolderPlus, MessageCircle, MessageSquareText } from "lucide-react";
 import { api } from "../api/client";
+import AudioRecordingsPanel from "../components/communication/AudioRecordingsPanel";
+import WhatsAppImportPanel from "../components/communication/WhatsAppImportPanel";
 import ConversationForm from "../components/projects/ConversationForm";
 import AlertBanner from "../components/ui/AlertBanner";
 import EmptyState from "../components/ui/EmptyState";
@@ -9,6 +11,7 @@ import EmptyState from "../components/ui/EmptyState";
 export default function ConversationInputPage() {
   const [projects, setProjects] = useState([]);
   const [selectedProjectId, setSelectedProjectId] = useState("");
+  const [mode, setMode] = useState("manual"); // manual | audio | whatsapp
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -135,34 +138,63 @@ export default function ConversationInputPage() {
             />
           ) : (
             <>
-              <div>
-                <label htmlFor="select-project" className="form-label">
-                  Target Project <span className="text-rose-500">*</span>
-                </label>
-                <select
-                  id="select-project"
-                  value={selectedProjectId}
-                  onChange={(e) => {
-                    setSelectedProjectId(e.target.value);
-                    setSavedInfo(null);
-                  }}
-                  className="form-input"
-                >
-                  {projects.map((project) => (
-                    <option key={project.id} value={String(project.id)}>
-                      {project.name} ({project.project_type})
-                    </option>
-                  ))}
-                </select>
+              <div className="flex flex-wrap gap-2">
+                {[
+                  { id: "manual", label: "Text / Email Notes", icon: MessageSquareText },
+                  { id: "audio", label: "Upload Audio Recording", icon: FileAudio },
+                  { id: "whatsapp", label: "Import WhatsApp Chat (.txt)", icon: MessageCircle },
+                ].map(({ id, label, icon: Icon }) => (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => setMode(id)}
+                    className={`inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors ${
+                      mode === id
+                        ? "border-navy-900 bg-navy-900 text-white"
+                        : "border-zinc-200 bg-white text-zinc-600 hover:bg-zinc-50"
+                    }`}
+                  >
+                    <Icon className="h-3.5 w-3.5" />
+                    {label}
+                  </button>
+                ))}
               </div>
 
-              <hr className="border-slate-100" />
+              {mode === "manual" && (
+                <>
+                  <div>
+                    <label htmlFor="select-project" className="form-label">
+                      Target Project <span className="text-rose-500">*</span>
+                    </label>
+                    <select
+                      id="select-project"
+                      value={selectedProjectId}
+                      onChange={(e) => {
+                        setSelectedProjectId(e.target.value);
+                        setSavedInfo(null);
+                      }}
+                      className="form-input"
+                    >
+                      {projects.map((project) => (
+                        <option key={project.id} value={String(project.id)}>
+                          {project.name} ({project.project_type})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
 
-              <ConversationForm
-                onSubmit={handleSaveConversation}
-                submitting={saving}
-                submitLabel="Save Conversation to Project"
-              />
+                  <hr className="border-slate-100" />
+
+                  <ConversationForm
+                    onSubmit={handleSaveConversation}
+                    submitting={saving}
+                    submitLabel="Save Conversation to Project"
+                  />
+                </>
+              )}
+
+              {mode === "audio" && <AudioRecordingsPanel projects={projects} />}
+              {mode === "whatsapp" && <WhatsAppImportPanel projects={projects} />}
             </>
           )}
         </div>

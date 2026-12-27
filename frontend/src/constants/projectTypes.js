@@ -25,6 +25,8 @@ export const SOURCE_TYPE_LABELS = {
   ...Object.fromEntries(SOURCE_TYPES.map((item) => [item.value, item.label])),
   google_meet: "Google Meet Transcript",
   manual_transcript: "Imported Transcript",
+  audio_recording: "Audio Recording",
+  whatsapp_chat: "WhatsApp Conversation",
 };
 
 export const PROJECT_STATUSES = [

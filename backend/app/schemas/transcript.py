@@ -12,10 +12,21 @@ SuggestionTypeLiteral = Literal[
     "deliverable",
     "action_item",
     "commitment",
+    "client_promise",
+    "freelancer_promise",
     "deadline",
+    "instruction",
+    "scope_change",
     "unresolved_question",
 ]
 OwnerPartyLiteral = Literal["freelancer", "client", "shared", "unspecified"]
+ClassificationLiteral = Literal[
+    "confirmed_decision",
+    "suggestion",
+    "discussion",
+    "instruction",
+    "unspecified",
+]
 
 
 class GeminiSuggestionItem(BaseModel):
@@ -28,12 +39,40 @@ class GeminiSuggestionItem(BaseModel):
     exact_quotation: Optional[str] = None
     speaker: Optional[str] = Field(default=None, max_length=150)
     timestamp: Optional[str] = Field(default=None, max_length=60)
+    source_date_label: Optional[str] = Field(default=None, max_length=80)
+    classification: ClassificationLiteral = "unspecified"
     confidence_score: float = Field(default=0.8, ge=0.0, le=1.0)
     rationale: Optional[str] = None
 
 
 class GeminiTranscriptExtractionOutput(BaseModel):
     suggestions: List[GeminiSuggestionItem] = Field(default_factory=list)
+
+
+class TranscriptSuggestionUpdateRequest(BaseModel):
+    suggestion_type: Optional[SuggestionTypeLiteral] = None
+    title: Optional[str] = Field(default=None, min_length=1, max_length=250)
+    description: Optional[str] = Field(default=None, min_length=1)
+    priority: Optional[Literal["low", "medium", "high", "urgent"]] = None
+    owner_party: Optional[OwnerPartyLiteral] = None
+    due_date_text: Optional[str] = Field(default=None, max_length=120)
+    classification: Optional[ClassificationLiteral] = None
+    rationale: Optional[str] = None
+
+
+class SimilarTaskMatch(BaseModel):
+    task_id: int
+    title: str
+    status: str
+    due_date: Optional[date] = None
+    similarity: float
+
+
+class TranscriptSuggestionApproveRequest(BaseModel):
+    link_to_existing_task_id: Optional[int] = None
+    update_existing_due_date: bool = False
+    allow_duplicate: bool = False
+    actor_name: str = Field(default="Workspace Owner", max_length=150)
 
 
 class TranscriptSuggestionResponse(ORMModel):
@@ -50,6 +89,10 @@ class TranscriptSuggestionResponse(ORMModel):
     exact_quotation: Optional[str] = None
     speaker: Optional[str] = None
     timestamp_label: Optional[str] = None
+    source_date_label: Optional[str] = None
+    classification: str = "unspecified"
+    edited_by_user: bool = False
+    linked_task_id: Optional[int] = None
     start_offset: Optional[int] = None
     end_offset: Optional[int] = None
     is_verified: bool = False
@@ -108,4 +151,5 @@ class SuggestionActionResponse(BaseModel):
     suggestion: TranscriptSuggestionResponse
     created_entity_type: Optional[str] = None
     created_entity_id: Optional[int] = None
+    duplicate_matches: List[SimilarTaskMatch] = Field(default_factory=list)
     message: str

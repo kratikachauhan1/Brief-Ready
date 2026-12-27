@@ -26,9 +26,11 @@ from app.schemas.transcript import (
     ImportedTranscriptDetail,
     ImportedTranscriptSummary,
     SuggestionActionResponse,
+    TranscriptSuggestionApproveRequest,
     TranscriptSuggestionResponse,
+    TranscriptSuggestionUpdateRequest,
 )
-from app.services import ai_extraction, transcript_parser, workspace_service
+from app.services import ai_extraction, intelligence_service, transcript_parser, workspace_service
 
 _ISO_DATE_RE = re.compile(r"\b(\d{4}-\d{2}-\d{2})\b")
 
@@ -516,8 +518,56 @@ def get_transcript_detail(db: Session, source_id: int) -> ImportedTranscriptDeta
     )
 
 
-def approve_suggestion(db: Session, suggestion_id: int) -> SuggestionActionResponse:
-    """Explicitly approve a suggestion and create the corresponding official project record."""
+def update_suggestion(
+    db: Session,
+    suggestion_id: int,
+    payload: TranscriptSuggestionUpdateRequest,
+) -> TranscriptSuggestionResponse:
+    """Allow users to edit AI-extracted suggestions before approving them."""
+    ws = workspace_service.get_current_workspace(db)
+    sug = db.scalar(
+        select(TranscriptSuggestion).where(
+            TranscriptSuggestion.id == suggestion_id,
+            TranscriptSuggestion.workspace_id == ws.id,
+        )
+    )
+    if not sug:
+        raise ValueError(f"Suggestion {suggestion_id} not found.")
+    if sug.approval_status == "approved":
+        raise ValueError("Cannot edit a suggestion that has already been approved.")
+
+    prev = f"{sug.title}: {sug.description}"
+    updates = payload.model_dump(exclude_unset=True)
+    for k, v in updates.items():
+        if isinstance(v, str):
+            v = v.strip()
+        setattr(sug, k, v)
+    sug.edited_by_user = True
+
+    intelligence_service.log_audit(
+        db,
+        workspace_id=ws.id,
+        project_id=sug.project_id,
+        source_id=sug.source_id,
+        suggestion_id=sug.id,
+        entity_type="transcript_suggestion",
+        entity_id=sug.id,
+        action="edited_before_approval",
+        previous_value=prev,
+        new_value=f"{sug.title}: {sug.description}",
+        actor_name="Workspace Owner",
+    )
+    db.commit()
+    db.refresh(sug)
+    return TranscriptSuggestionResponse.model_validate(sug)
+
+
+def approve_suggestion(
+    db: Session,
+    suggestion_id: int,
+    payload: Optional[TranscriptSuggestionApproveRequest] = None,
+) -> SuggestionActionResponse:
+    """Explicitly approve a suggestion with duplicate-task prevention and full provenance."""
     ws = workspace_service.get_current_workspace(db)
     sug = db.scalar(
         select(TranscriptSuggestion).where(
@@ -539,26 +589,31 @@ def approve_suggestion(db: Session, suggestion_id: int) -> SuggestionActionRespo
     project = db.get(Project, sug.project_id)
     source = db.get(Source, sug.source_id)
     if not project or not source:
-        raise ValueError("Parent project or transcript source no longer exists.")
+        raise ValueError("Parent project or source no longer exists.")
+
+    opts = payload or TranscriptSuggestionApproveRequest()
+    actor = opts.actor_name.strip() or "Workspace Owner"
+    parsed_due = intelligence_service.parse_flexible_date(sug.due_date_text) or _parse_optional_iso_date(sug.due_date_text)
 
     created_type: str
     created_id: int
     stype = sug.suggestion_type
+    dup_matches = []
 
-    if stype == "requirement":
+    if stype in ("requirement", "instruction", "scope_change"):
         req = Requirement(
             project_id=project.id,
             source_id=source.id,
-            code=f"TR-{sug.id:03d}",
+            code=f"{'SC' if stype == 'scope_change' else 'TR'}-{sug.id:03d}",
             title=sug.title[:250],
             description=sug.description,
             category="functional",
             priority=sug.priority if sug.priority in {"low", "medium", "high"} else "high",
             status="STATED",
             confidence_score=sug.confidence_score,
-            explanation=sug.rationale or f"Approved from transcript '{source.title}'.",
+            explanation=sug.rationale or f"Approved from '{source.title}'.",
             actor_type="client_request" if sug.owner_party == "client" else "shared_constraint",
-            polarity="requirement",
+            polarity="correction" if stype == "scope_change" else "requirement",
             approval_status="approved",
             is_missing_info=False,
             has_conflict=False,
@@ -573,7 +628,7 @@ def approve_suggestion(db: Session, suggestion_id: int) -> SuggestionActionRespo
                     source_id=source.id,
                     excerpt=sug.exact_quotation,
                     speaker=sug.speaker,
-                    timestamp_label=sug.timestamp_label,
+                    timestamp_label=sug.source_date_label or sug.timestamp_label,
                     start_offset=sug.start_offset,
                     end_offset=sug.end_offset,
                     is_verified=sug.is_verified,
@@ -582,46 +637,78 @@ def approve_suggestion(db: Session, suggestion_id: int) -> SuggestionActionRespo
         db.add(
             RequirementHistory(
                 requirement_id=req.id,
-                change_type="transcript_suggestion_approved",
+                change_type="communication_suggestion_approved",
                 previous_status=None,
                 new_status="STATED",
                 previous_description=None,
                 new_description=req.description,
-                note=f"Approved from transcript '{source.title}'.",
-                changed_by="Workspace Owner",
+                note=f"Approved from {source.source_type} '{source.title}'.",
+                changed_by=actor,
             )
         )
         created_type, created_id = "requirement", req.id
 
     elif stype in ("action_item", "deliverable", "deadline"):
-        user = workspace_service.get_current_user(db)
-        notes_parts = [f"Approved from transcript '{source.title}'."]
-        if sug.due_date_text:
-            notes_parts.append(f"Stated deadline: {sug.due_date_text}")
-        if sug.exact_quotation:
-            notes_parts.append(f'Evidence: "{sug.exact_quotation}"')
-        task = Task(
-            workspace_id=ws.id,
-            project_id=project.id,
-            assignee_id=user.id,
-            source_id=source.id,
-            title=sug.title[:250],
-            description=sug.description,
-            status="not_started",
-            priority=sug.priority if sug.priority in {"low", "medium", "high", "urgent"} else "medium",
-            due_date=_parse_optional_iso_date(sug.due_date_text),
-            notes="\n".join(notes_parts),
-        )
-        db.add(task)
-        db.flush()
-        created_type, created_id = "task", task.id
+        if opts.link_to_existing_task_id is not None:
+            existing_task = db.scalar(
+                select(Task).where(
+                    Task.id == opts.link_to_existing_task_id,
+                    Task.project_id == project.id,
+                )
+            )
+            if not existing_task:
+                raise ValueError(f"Existing task {opts.link_to_existing_task_id} not found in project.")
+            note_add = f"\n[Linked evidence from '{source.title}']: \"{sug.exact_quotation or sug.description}\""
+            if opts.update_existing_due_date and parsed_due:
+                prev_due = existing_task.due_date.isoformat() if existing_task.due_date else "none"
+                existing_task.due_date = parsed_due
+                note_add += f" (Due date updated: {prev_due} -> {parsed_due.isoformat()})"
+            existing_task.notes = f"{existing_task.notes or ''}{note_add}".strip()
+            existing_task.updated_at = utc_now()
+            sug.linked_task_id = existing_task.id
+            created_type, created_id = "task", existing_task.id
+        else:
+            dup_matches = intelligence_service.find_similar_tasks(
+                db, project.id, sug.title, sug.description
+            )
+            user = workspace_service.get_current_user(db)
+            notes_parts = [f"Approved from '{source.title}' ({source.source_type})."]
+            if sug.due_date_text:
+                notes_parts.append(f"Stated deadline: {sug.due_date_text}")
+            if sug.exact_quotation:
+                notes_parts.append(f'Evidence: "{sug.exact_quotation}"')
+            task = Task(
+                workspace_id=ws.id,
+                project_id=project.id,
+                assignee_id=user.id,
+                source_id=source.id,
+                title=sug.title[:250],
+                description=sug.description,
+                status="not_started",
+                priority=sug.priority if sug.priority in {"low", "medium", "high", "urgent"} else "medium",
+                due_date=parsed_due,
+                notes="\n".join(notes_parts),
+                origin_type=source.source_type,
+                origin_quote=sug.exact_quotation,
+                origin_speaker=sug.speaker,
+                origin_timestamp=sug.source_date_label or sug.timestamp_label,
+                why_created=sug.rationale or f"Approved {stype.replace('_', ' ')} from '{source.title}'.",
+            )
+            db.add(task)
+            db.flush()
+            created_type, created_id = "task", task.id
 
-    elif stype in ("decision", "commitment"):
-        party = (
-            sug.owner_party
-            if sug.owner_party in {"freelancer", "client", "shared"}
-            else "shared"
-        )
+    elif stype in ("decision", "commitment", "client_promise", "freelancer_promise"):
+        if stype == "client_promise":
+            party = "client"
+        elif stype == "freelancer_promise":
+            party = "freelancer"
+        else:
+            party = (
+                sug.owner_party
+                if sug.owner_party in {"freelancer", "client", "shared"}
+                else "shared"
+            )
         cm = Commitment(
             workspace_id=ws.id,
             project_id=project.id,
@@ -629,7 +716,7 @@ def approve_suggestion(db: Session, suggestion_id: int) -> SuggestionActionRespo
             party=party,
             title=sug.title[:250],
             description=sug.description,
-            due_date=_parse_optional_iso_date(sug.due_date_text),
+            due_date=parsed_due,
             status="open",
             source_id=source.id,
         )
@@ -641,7 +728,7 @@ def approve_suggestion(db: Session, suggestion_id: int) -> SuggestionActionRespo
         q = ClientQuestion(
             project_id=project.id,
             question_text=sug.description if len(sug.description) > len(sug.title) else sug.title,
-            rationale=sug.rationale or (f'Transcript quote: "{sug.exact_quotation}"' if sug.exact_quotation else None),
+            rationale=sug.rationale or (f'Quote: "{sug.exact_quotation}"' if sug.exact_quotation else None),
             status="open",
         )
         db.add(q)
@@ -654,6 +741,19 @@ def approve_suggestion(db: Session, suggestion_id: int) -> SuggestionActionRespo
     sug.reviewed_at = utc_now()
     project.updated_at = utc_now()
 
+    intelligence_service.log_audit(
+        db,
+        workspace_id=ws.id,
+        project_id=project.id,
+        source_id=source.id,
+        suggestion_id=sug.id,
+        entity_type=created_type,
+        entity_id=created_id,
+        action="linked_existing_task" if opts.link_to_existing_task_id else "approved_suggestion",
+        new_value=f"{sug.title}",
+        note=f"Approved {stype} from '{source.title}'.",
+        actor_name=actor,
+    )
     workspace_service.log_activity(
         db,
         workspace_id=ws.id,
@@ -661,17 +761,24 @@ def approve_suggestion(db: Session, suggestion_id: int) -> SuggestionActionRespo
         client_id=source.client_id or project.client_id,
         entity_type=created_type,
         entity_id=created_id,
-        action="approved_from_transcript",
+        action="approved_from_communication",
         summary=f"Approved {stype.replace('_', ' ')} '{sug.title}' into {created_type}.",
+        actor_name=actor,
     )
     db.commit()
     db.refresh(sug)
 
+    msg = (
+        f"Linked evidence to existing task #{created_id}."
+        if opts.link_to_existing_task_id
+        else f"Approved and created {created_type} '{sug.title}'."
+    )
     return SuggestionActionResponse(
         suggestion=TranscriptSuggestionResponse.model_validate(sug),
         created_entity_type=created_type,
         created_entity_id=created_id,
-        message=f"Approved and created {created_type} '{sug.title}'.",
+        duplicate_matches=dup_matches,
+        message=msg,
     )
 
 
@@ -688,6 +795,18 @@ def dismiss_suggestion(db: Session, suggestion_id: int) -> SuggestionActionRespo
 
     sug.approval_status = "dismissed"
     sug.reviewed_at = utc_now()
+    intelligence_service.log_audit(
+        db,
+        workspace_id=ws.id,
+        project_id=sug.project_id,
+        source_id=sug.source_id,
+        suggestion_id=sug.id,
+        entity_type="transcript_suggestion",
+        entity_id=sug.id,
+        action="dismissed_suggestion",
+        previous_value=sug.title,
+        note="Dismissed without modifying project records.",
+    )
     workspace_service.log_activity(
         db,
         workspace_id=ws.id,

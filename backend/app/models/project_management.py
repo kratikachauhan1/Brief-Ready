@@ -79,6 +79,12 @@ class Task(Base):
         DateTime(timezone=True), nullable=True
     )
     notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    # Communication provenance for tasks extracted from meetings/audio/WhatsApp
+    origin_type: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
+    origin_quote: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    origin_speaker: Mapped[Optional[str]] = mapped_column(String(150), nullable=True)
+    origin_timestamp: Mapped[Optional[str]] = mapped_column(String(80), nullable=True)
+    why_created: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     position: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utc_now, nullable=False

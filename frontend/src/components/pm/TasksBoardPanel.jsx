@@ -358,6 +358,13 @@ export default function TasksBoardPanel({
                           </p>
                         )}
 
+                        {task.origin_type && (
+                          <p className="mt-1.5 rounded bg-zinc-50 px-1.5 py-0.5 text-[10px] text-zinc-500" title={task.origin_quote || task.why_created || ""}>
+                            Source: <span className="font-medium capitalize">{task.origin_type.replace(/_/g, " ")}</span>
+                            {task.origin_speaker ? ` · ${task.origin_speaker}` : ""}
+                          </p>
+                        )}
+
                         <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
                           <span
                             className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${pMeta.classes}`}

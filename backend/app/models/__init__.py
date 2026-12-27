@@ -1,6 +1,13 @@
 from app.models.approval import Approval
 from app.models.brief import ProjectBrief
 from app.models.client import Client
+from app.models.communication import (
+    AudioRecording,
+    CommunicationAuditLog,
+    CommunicationChangeAlert,
+    WhatsAppImport,
+    WhatsAppMessage,
+)
 from app.models.evidence import EvidenceReference
 from app.models.live import ExtensionPairingCode, ExtensionToken, TranscriptChunk
 from app.models.meeting import Meeting
@@ -46,4 +53,9 @@ __all__ = [
     "Commitment",
     "ProjectLink",
     "ActivityEvent",
+    "AudioRecording",
+    "WhatsAppImport",
+    "WhatsAppMessage",
+    "CommunicationChangeAlert",
+    "CommunicationAuditLog",
 ]

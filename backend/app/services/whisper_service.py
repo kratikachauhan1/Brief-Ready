@@ -173,6 +173,58 @@ def _load_wav_as_float32(wav_path: Path):
     return samples, float(len(samples)) / 16000.0
 
 
+def decode_audio_to_float32(audio_path: Path, sampling_rate: int = 16000):
+    """Decode any audio file (WAV/MP3/M4A/OGG/FLAC/WEBM/AAC/MP4) to 16 kHz mono float32.
+
+    Uses PyAV directly without the removed `metadata_errors` kwarg so faster-whisper 1.2.x
+    works cleanly with PyAV 16+ (including 19.x) and requires no external ffmpeg binary.
+    """
+    import numpy as np
+
+    # Fast path for standard 16 kHz 16-bit mono WAV
+    if audio_path.suffix.lower() == ".wav":
+        try:
+            data, dur = _load_wav_as_float32(audio_path)
+            if dur is not None:
+                return data, dur
+        except Exception:
+            pass
+
+    import av
+
+    resampler = av.audio.resampler.AudioResampler(
+        format="s16",
+        layout="mono",
+        rate=sampling_rate,
+    )
+    chunks = []
+    with av.open(str(audio_path), mode="r") as container:
+        audio_streams = [s for s in container.streams if s.type == "audio"]
+        if not audio_streams:
+            raise ValueError(f"No audio stream found in '{audio_path.name}'.")
+        stream = audio_streams[0]
+        for frame in container.decode(stream):
+            resampled_frames = resampler.resample(frame)
+            if not isinstance(resampled_frames, list):
+                resampled_frames = [resampled_frames] if resampled_frames is not None else []
+            for rf in resampled_frames:
+                arr = rf.to_ndarray()
+                chunks.append(arr.reshape(-1))
+        # Flush any buffered samples in the resampler
+        flushed = resampler.resample(None)
+        if not isinstance(flushed, list):
+            flushed = [flushed] if flushed is not None else []
+        for rf in flushed:
+            arr = rf.to_ndarray()
+            chunks.append(arr.reshape(-1))
+
+    if not chunks:
+        return np.zeros(0, dtype=np.float32), 0.0
+
+    pcm_int16 = np.concatenate(chunks).astype(np.float32) / 32768.0
+    return pcm_int16, float(len(pcm_int16)) / float(sampling_rate)
+
+
 def _format_ms(ms: int) -> str:
     total_sec = max(0, int(ms // 1000))
     hrs = total_sec // 3600
@@ -354,13 +406,7 @@ def _run_transcription_worker(meeting_id: int, run_gemini: bool = True) -> None:
             if settings.whisper_language:
                 kwargs["language"] = settings.whisper_language
 
-            audio_input = str(audio_path)
-            known_dur = None
-            if audio_path.suffix.lower() == ".wav":
-                try:
-                    audio_input, known_dur = _load_wav_as_float32(audio_path)
-                except Exception:
-                    audio_input = str(audio_path)
+            audio_input, known_dur = decode_audio_to_float32(audio_path, sampling_rate=16000)
 
             segments, info = model.transcribe(audio_input, **kwargs)
             seg_duration = max(1.0, float(getattr(info, "duration", 0.0) or known_dur or duration or 1.0))

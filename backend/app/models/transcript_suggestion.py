@@ -44,6 +44,15 @@ class TranscriptSuggestion(Base):
     is_verified: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     confidence_score: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
     rationale: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    # Round 3 enrichment: confirmed_decision | suggestion | discussion | instruction | unspecified
+    classification: Mapped[str] = mapped_column(
+        String(40), nullable=False, default="unspecified"
+    )
+    source_date_label: Mapped[Optional[str]] = mapped_column(String(80), nullable=True)
+    edited_by_user: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    linked_task_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("tasks.id", ondelete="SET NULL"), nullable=True
+    )
 
     # Human approval lifecycle: pending | approved | dismissed
     approval_status: Mapped[str] = mapped_column(

@@ -8,13 +8,16 @@ import {
   Calendar,
   CalendarClock,
   CheckSquare,
+  FileAudio,
   FileText,
   Flag,
+  GitCompare,
   Handshake,
   HelpCircle,
   LayoutDashboard,
   Link2,
   ListChecks,
+  MessageCircle,
   MessageSquareText,
   MessageSquareWarning,
   Plus,
@@ -25,6 +28,10 @@ import {
   Users,
 } from "lucide-react";
 import { api } from "../api/client";
+import AudioRecordingsPanel from "../components/communication/AudioRecordingsPanel";
+import ScopeConflictsPanel from "../components/communication/ScopeConflictsPanel";
+import UnifiedTimelinePanel from "../components/communication/UnifiedTimelinePanel";
+import WhatsAppImportPanel from "../components/communication/WhatsAppImportPanel";
 import ScheduleMeetingModal from "../components/meetings/ScheduleMeetingModal";
 import ActivityTimeline from "../components/pm/ActivityTimeline";
 import CommitmentsPanel from "../components/pm/CommitmentsPanel";
@@ -62,6 +69,7 @@ export default function ProjectDetailPage() {
   const [commitments, setCommitments] = useState([]);
   const [links, setLinks] = useState([]);
   const [activity, setActivity] = useState([]);
+  const [intelOverview, setIntelOverview] = useState(null);
 
   // Single flat section state — every freelancer tool is 1 click away (zero nested sub-tabs)
   const [activeSection, setActiveSection] = useState("overview");
@@ -110,6 +118,7 @@ export default function ProjectDetailPage() {
       setCommitments(cmData || []);
       setLinks(linksData || []);
       setActivity(actData || []);
+      api.getIntelligenceOverview(projectId).then(setIntelOverview).catch(() => {});
       api.getGoogleMeetStatus().then(setGoogleStatus).catch(() => {});
       setMetaForm({
         name: projData.name || "",
@@ -284,6 +293,41 @@ export default function ProjectDetailPage() {
         },
         { id: "checklist", label: "Checklist", icon: ListChecks },
         { id: "brief", label: "Project Brief & PDF", icon: FileText },
+      ],
+    },
+    {
+      label: "Communication",
+      items: [
+        {
+          id: "timeline",
+          label: "Unified Timeline",
+          count: intelOverview?.total_communications ?? project.sources.length,
+          icon: MessageSquareText,
+        },
+        {
+          id: "audio",
+          label: "Audio Recordings",
+          count: intelOverview?.audio_count ?? 0,
+          icon: FileAudio,
+        },
+        {
+          id: "whatsapp",
+          label: "WhatsApp Import",
+          count: intelOverview?.whatsapp_count ?? 0,
+          icon: MessageCircle,
+        },
+        {
+          id: "scope_conflicts",
+          label: "Scope & Conflicts",
+          count:
+            (intelOverview?.pending_scope_changes ?? 0) +
+            (intelOverview?.pending_conflicts ?? 0),
+          alert:
+            (intelOverview?.pending_scope_changes ?? 0) +
+              (intelOverview?.pending_conflicts ?? 0) >
+            0,
+          icon: GitCompare,
+        },
       ],
     },
     {
@@ -773,6 +817,38 @@ export default function ProjectDetailPage() {
               projectId={project.id}
               onError={setError}
               onNotice={setBanner}
+            />
+          )}
+
+          {/* ROUND 3: UNIFIED COMMUNICATION TIMELINE */}
+          {activeSection === "timeline" && (
+            <UnifiedTimelinePanel
+              projectId={project.id}
+              onJumpSection={(sec) => setActiveSection(sec)}
+            />
+          )}
+
+          {/* ROUND 3: AUDIO RECORDING UPLOAD & INTELLIGENCE */}
+          {activeSection === "audio" && (
+            <AudioRecordingsPanel
+              projectId={project.id}
+              onDataChanged={loadWorkspace}
+            />
+          )}
+
+          {/* ROUND 3: WHATSAPP CHAT IMPORT & INTELLIGENCE */}
+          {activeSection === "whatsapp" && (
+            <WhatsAppImportPanel
+              projectId={project.id}
+              onDataChanged={loadWorkspace}
+            />
+          )}
+
+          {/* ROUND 3: SCOPE CHANGE & CONFLICT DETECTION + AUDIT TRAIL */}
+          {activeSection === "scope_conflicts" && (
+            <ScopeConflictsPanel
+              projectId={project.id}
+              onDataChanged={loadWorkspace}
             />
           )}
 
