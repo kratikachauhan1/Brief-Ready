@@ -2,7 +2,7 @@
 // Implements all 11 honest visual states with zero fake recording or transcription progress.
 
 const CONSENT_NOTICE =
-  "Hi all — I'm recording this meeting with BriefReady to transcribe it locally after our call and capture accurate requirements and action items. Please let me know if you prefer not to be recorded.";
+  "Hi all — I'm recording this meeting with BriefReady to transcribe it after our call and capture accurate requirements and action items. Please let me know if you prefer not to be recorded.";
 
 const STAGE_LABELS = {
   waiting: "Waiting",
@@ -362,10 +362,20 @@ els.closeSettingsBtn.addEventListener("click", () => {
   els.settingsDrawer.classList.add("hidden");
 });
 els.saveUrlsBtn.addEventListener("click", async () => {
+  const backendUrl = els.backendUrlInput.value.trim().replace(/\/+$/, "");
+  let frontendUrl = els.frontendUrlInput.value.trim().replace(/\/+$/, "");
+  // BriefReady serves frontend & API from the same URL on Render/cloud deployments
+  if (
+    backendUrl.startsWith("https://") &&
+    (!frontendUrl || frontendUrl === "http://127.0.0.1:5173" || frontendUrl === "http://localhost:5173")
+  ) {
+    frontendUrl = backendUrl;
+    els.frontendUrlInput.value = frontendUrl;
+  }
   const res = await chrome.runtime.sendMessage({
     type: "SAVE_URLS",
-    backendUrl: els.backendUrlInput.value.trim(),
-    frontendUrl: els.frontendUrlInput.value.trim(),
+    backendUrl,
+    frontendUrl,
   });
   if (res?.ok) {
     pairingInfo.backendUrl = res.backendUrl;
@@ -380,11 +390,20 @@ els.pairBtn.addEventListener("click", async () => {
   if (!code) return;
   showError("");
   els.pairBtn.disabled = true;
+  const backendUrl = els.backendUrlInput.value.trim().replace(/\/+$/, "");
+  let frontendUrl = els.frontendUrlInput.value.trim().replace(/\/+$/, "");
+  if (
+    backendUrl.startsWith("https://") &&
+    (!frontendUrl || frontendUrl === "http://127.0.0.1:5173" || frontendUrl === "http://localhost:5173")
+  ) {
+    frontendUrl = backendUrl;
+    els.frontendUrlInput.value = frontendUrl;
+  }
   const res = await chrome.runtime.sendMessage({
     type: "PAIR_EXTENSION",
     code,
-    backendUrl: els.backendUrlInput.value.trim(),
-    frontendUrl: els.frontendUrlInput.value.trim(),
+    backendUrl,
+    frontendUrl,
   });
   els.pairBtn.disabled = false;
   if (!res?.ok) {

@@ -125,7 +125,12 @@ def _clean_line(line: str) -> str:
 def _compute_hash(messages: List[ParsedWhatsAppMessage], fallback_text: str) -> str:
     if messages:
         canonical = "\n".join(
-            f"{m.date_label}|{m.time_label}|{m.sender or ''}|{re.sub(r'\\s+', ' ', m.content).strip()}"
+            "{}|{}|{}|{}".format(
+                m.date_label,
+                m.time_label,
+                m.sender or "",
+                re.sub(r"\s+", " ", m.content).strip(),
+            )
             for m in messages
         )
     else:

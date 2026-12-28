@@ -39,12 +39,12 @@
           <button id="close-settings-btn" type="button" class="link-btn">Done</button>
         </div>
         <div class="field">
-          <label for="backend-url-input" class="small">Local Backend URL</label>
-          <input id="backend-url-input" type="url" class="input" placeholder="http://127.0.0.1:8000" />
+          <label for="backend-url-input" class="small">Backend URL (Render or Local)</label>
+          <input id="backend-url-input" type="url" class="input" placeholder="https://your-service.onrender.com" />
         </div>
         <div class="field">
-          <label for="frontend-url-input" class="small">BriefReady Web URL</label>
-          <input id="frontend-url-input" type="url" class="input" placeholder="http://127.0.0.1:5173" />
+          <label for="frontend-url-input" class="small">BriefReady Web URL (optional — defaults to Backend URL on Render)</label>
+          <input id="frontend-url-input" type="url" class="input" placeholder="https://your-service.onrender.com" />
         </div>
         <div class="actions" style="margin-top: 8px;">
           <button id="save-urls-btn" type="button" class="btn-secondary full">Save URLs</button>
@@ -107,7 +107,7 @@
         <label class="consent-label">
           <input id="consent-checkbox" type="checkbox" />
           <span>
-            I have informed all participants and obtained consent to record this meeting for post-meeting local transcription in BriefReady.
+            I have informed all participants and obtained consent to record this meeting for post-meeting transcription in BriefReady.
           </span>
         </label>
         <div class="row" style="margin-top: 7px;">
