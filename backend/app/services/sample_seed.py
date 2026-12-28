@@ -382,7 +382,7 @@ def seed_sample_records(db: Session, *, workspace_id: int | None = None) -> dict
         status="completed",
         transcription_status="completed",
         duration_seconds=1920,
-        stt_provider="faster-whisper",
+        stt_provider="groq",
         started_at=now_dt - timedelta(days=2),
         ended_at=now_dt - timedelta(days=2) + timedelta(minutes=32),
     )
@@ -402,7 +402,7 @@ def seed_sample_records(db: Session, *, workspace_id: int | None = None) -> dict
         status="completed",
         transcription_status="completed",
         duration_seconds=1500,
-        stt_provider="faster-whisper",
+        stt_provider="groq",
         started_at=now_dt - timedelta(days=3),
         ended_at=now_dt - timedelta(days=3) + timedelta(minutes=25),
     )
@@ -422,7 +422,7 @@ def seed_sample_records(db: Session, *, workspace_id: int | None = None) -> dict
         status="completed",
         transcription_status="completed",
         duration_seconds=1080,
-        stt_provider="faster-whisper",
+        stt_provider="groq",
         started_at=now_dt - timedelta(days=1),
         ended_at=now_dt - timedelta(days=1) + timedelta(minutes=18),
     )
@@ -441,7 +441,7 @@ def seed_sample_records(db: Session, *, workspace_id: int | None = None) -> dict
         conference_status="none",
         status="scheduled",
         transcription_status="not_started",
-        stt_provider="faster-whisper",
+        stt_provider="groq",
     )
     db.add_all([m_portal, m_storefront, m_transit, m_upcoming])
     db.flush()
@@ -464,7 +464,7 @@ def seed_sample_records(db: Session, *, workspace_id: int | None = None) -> dict
                     end_ms=start_ms + 22000,
                     is_final=True,
                     confidence=0.95,
-                    provider="faster-whisper",
+                    provider="groq",
                 )
             )
 

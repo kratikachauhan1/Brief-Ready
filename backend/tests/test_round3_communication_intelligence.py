@@ -20,7 +20,7 @@ from app.db.base import Base
 from app.db.session import get_db
 from app.main import app
 from app.models.requirement import Requirement
-from app.services import ai_extraction, audio_service, whatsapp_parser
+from app.services import ai_extraction, audio_service, groq_transcription, whatsapp_parser
 
 
 def _make_wav_bytes(duration_sec: float = 0.5, sample_rate: int = 16000, channels: int = 1) -> bytes:
@@ -57,7 +57,8 @@ def r3_env(tmp_path: Path, monkeypatch):
             db.close()
 
     # Isolate recordings storage and disable live Gemini network calls by default
-    monkeypatch.setattr(audio_service, "settings", replace(settings, stt_provider="faster-whisper", recordings_dir=rec_dir))
+    monkeypatch.setattr(audio_service, "settings", replace(settings, recordings_dir=rec_dir))
+    monkeypatch.setattr(groq_transcription, "settings", replace(settings, groq_api_key="test-key"))
     monkeypatch.setattr(ai_extraction, "settings", replace(settings, gemini_api_key=""))
     app.dependency_overrides[get_db] = _override
     with TestClient(app) as tc:
@@ -194,11 +195,11 @@ def test_audio_transcription_success_failure_and_retry(r3_env, monkeypatch):
     # Mock audio_service SessionLocal so background worker writes into the test DB
     monkeypatch.setattr(audio_service, "SessionLocal", SessionLocal)
 
-    # 1. Simulate transcription failure first
+    # 1. Simulate Groq transcription failure first
     def _fail_transcribe(*args, **kwargs):
-        raise RuntimeError("Simulated Whisper decoding failure")
+        raise groq_transcription.GroqTranscriptionError("Simulated Groq decoding failure")
 
-    monkeypatch.setattr(audio_service, "_transcribe_with_faster_whisper", _fail_transcribe)
+    monkeypatch.setattr(groq_transcription, "transcribe_audio_file", _fail_transcribe)
     r = tc.post(
         "/api/audio/upload",
         files={"file": ("call.wav", wav_bytes, "audio/wav")},
@@ -208,32 +209,41 @@ def test_audio_transcription_success_failure_and_retry(r3_env, monkeypatch):
     audio_service._run_audio_worker(rec_id, run_gemini=False)
     failed_state = tc.get(f"/api/audio/{rec_id}").json()
     assert failed_state["status"] == "failed"
-    assert "Simulated Whisper decoding failure" in (failed_state["error_message"] or "")
+    assert "Simulated Groq decoding failure" in (failed_state["error_message"] or "")
 
     # 2. Retry succeeds with timestamped segments
     def _ok_transcribe(*args, **kwargs):
-        return [
-            {
-                "seq": 1,
-                "channel": 0,
-                "speaker": "Client",
-                "text": "Let's also add a blog section and 3 additional pages.",
-                "start_ms": 0,
-                "end_ms": 3000,
-                "timestamp_label": "00:00",
-            },
-            {
-                "seq": 2,
-                "channel": 1,
-                "speaker": "You (Freelancer)",
-                "text": "I will send the revised quote by 2027-01-12.",
-                "start_ms": 3200,
-                "end_ms": 6000,
-                "timestamp_label": "00:03",
-            },
-        ]
+        return groq_transcription.GroqTranscriptionResult(
+            utterances=[
+                {
+                    "seq": 1,
+                    "channel": 0,
+                    "speaker": "Client",
+                    "text": "Let's also add a blog section and 3 additional pages.",
+                    "start_ms": 0,
+                    "end_ms": 3000,
+                    "timestamp_label": "00:00",
+                    "provider": "groq",
+                },
+                {
+                    "seq": 2,
+                    "channel": 1,
+                    "speaker": "You (Freelancer)",
+                    "text": "I will send the revised quote by 2027-01-12.",
+                    "start_ms": 3200,
+                    "end_ms": 6000,
+                    "timestamp_label": "00:03",
+                    "provider": "groq",
+                },
+            ],
+            detected_language="en",
+            duration_seconds=6.0,
+            provider="groq",
+            model="whisper-large-v3",
+            chunks_processed=1,
+        )
 
-    monkeypatch.setattr(audio_service, "_transcribe_with_faster_whisper", _ok_transcribe)
+    monkeypatch.setattr(groq_transcription, "transcribe_audio_file", _ok_transcribe)
     audio_service._run_audio_worker(rec_id, run_gemini=True)
     ok_state = tc.get(f"/api/audio/{rec_id}").json()
     assert ok_state["status"] == "completed"
@@ -508,13 +518,14 @@ def test_duplicate_task_detection_and_linking(r3_env):
     assert sim[0]["task_id"] == existing["id"]
 
 
-def test_decode_audio_non_16khz_wav_with_pyav(tmp_path: Path):
-    """Ensure non-16kHz WAVs decode to 16kHz float32 without PyAV metadata_errors crash."""
-    from app.services import whisper_service
-
+def test_split_audio_non_16khz_wav_with_pyav(tmp_path: Path):
+    """Ensure non-16kHz WAVs resample and transcode cleanly to MP3 chunks via PyAV for Groq."""
     wav_path = tmp_path / "sample_22050.wav"
     wav_path.write_bytes(_make_wav_bytes(duration_sec=0.5, sample_rate=22050, channels=1))
-    samples, dur = whisper_service.decode_audio_to_float32(wav_path, sampling_rate=16000)
-    assert samples.dtype.name == "float32"
+    out_dir = tmp_path / "chunks"
+    out_dir.mkdir()
+    chunks, dur = groq_transcription.split_audio_into_chunks(wav_path, out_dir, force_transcode=True)
+    assert len(chunks) == 1
+    assert chunks[0].path.suffix == ".mp3"
+    assert chunks[0].path.exists() and chunks[0].path.stat().st_size > 0
     assert abs(dur - 0.5) < 0.05
-    assert len(samples) >= 7500

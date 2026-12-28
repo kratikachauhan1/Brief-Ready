@@ -238,7 +238,7 @@ def persist_final_chunk(
 
 
 def get_meeting_transcript_state(db: Session, meeting_id: int) -> MeetingTranscriptStateResponse:
-    from app.services import whisper_service
+    from app.services import meeting_audio_service
 
     ws = workspace_service.get_current_workspace(db)
     meeting = db.scalar(
@@ -254,12 +254,12 @@ def get_meeting_transcript_state(db: Session, meeting_id: int) -> MeetingTranscr
             .order_by(TranscriptChunk.seq.asc())
         ).all()
     )
-    job = whisper_service.read_job_meta(meeting.id)
+    job = meeting_audio_service.read_job_meta(meeting.id)
     return MeetingTranscriptStateResponse(
         meeting_id=meeting.id,
         transcription_status=meeting.transcription_status,
         meeting_status=meeting.status,
-        stt_provider=meeting.stt_provider or settings.stt_provider,
+        stt_provider=meeting.stt_provider or "groq",
         duration_seconds=meeting.duration_seconds or job.get("duration_seconds"),
         estimated_cost_usd=0.0,
         started_at=meeting.started_at,
@@ -269,7 +269,6 @@ def get_meeting_transcript_state(db: Session, meeting_id: int) -> MeetingTranscr
         extension_connected=live_hub.is_extension_active(meeting.id),
         max_minutes_per_meeting=settings.stt_max_minutes_per_meeting,
         estimated_usd_per_minute=0.0,
-        faster_whisper_installed=whisper_service.is_faster_whisper_installed(),
         detected_language=job.get("detected_language"),
         job_status=job.get("status", "idle"),
         job_stage=job.get("stage", "waiting"),

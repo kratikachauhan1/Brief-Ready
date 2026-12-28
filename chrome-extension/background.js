@@ -1,7 +1,7 @@
 // BriefReady v1.0.0 — MV3 Service Worker
 // Coordinates pairing, Google Meet detection, post-meeting dual-channel audio recording,
-// safe IndexedDB buffering, duplicate-safe upload to local BriefReady backend,
-// real Faster-Whisper job status polling, and all 11 explicit recording lifecycle states.
+// safe IndexedDB buffering, duplicate-safe upload to the BriefReady backend,
+// Groq Whisper transcription job status polling, and all 11 explicit recording lifecycle states.
 
 const DEFAULT_BACKEND_URL = "http://127.0.0.1:8000";
 const DEFAULT_FRONTEND_URL = "http://127.0.0.1:5173";
@@ -34,7 +34,6 @@ const DEFAULT_STATE = {
   utteranceCount: 0,
   sourceId: null,
   geminiStatus: null,
-  fasterWhisperInstalled: null,
   channels: {
     tab: { rms: 0, maxRms: 0, peak: 0, detected: false, activeMs: 0, frames: 0, sampleRate: null },
     mic: { rms: 0, maxRms: 0, peak: 0, detected: false, activeMs: 0, frames: 0, sampleRate: null, label: null },
@@ -110,7 +109,7 @@ async function ensureOffscreenDocument() {
     url: OFFSCREEN_PATH,
     reasons: [chrome.offscreen.Reason.USER_MEDIA],
     justification:
-      "Record Google Meet tab audio and microphone as separate channels locally for post-meeting Faster-Whisper transcription.",
+      "Record Google Meet tab audio and microphone as separate channels for upload to your BriefReady backend and post-meeting Groq Whisper transcription.",
   });
 }
 
@@ -259,7 +258,6 @@ async function pollTranscriptionStatusOnce() {
     state.utteranceCount = Number(data.utterance_count || 0);
     state.sourceId = data.source_id || null;
     state.geminiStatus = data.gemini_status || null;
-    state.fasterWhisperInstalled = Boolean(data.faster_whisper_installed);
 
     if (data.status === "queued") {
       state.phase = "queued";
@@ -405,7 +403,6 @@ async function performUpload() {
 
     state.hasPendingUpload = false;
     state.uploaded = true;
-    state.fasterWhisperInstalled = Boolean(res.faster_whisper_installed);
     state.jobStage = res.stage || "queued_for_transcription";
     state.jobProgress = Number(res.progress || 5);
     state.phase = res.status === "failed" ? "failed" : res.status === "processing" ? "processing" : "queued";

@@ -42,7 +42,7 @@ class AudioRecordingSummary(ORMModel):
     progress: int
     error_message: Optional[str] = None
     retry_count: int = 0
-    stt_provider: str = "faster-whisper"
+    stt_provider: str = "groq"
     utterance_count: int = 0
     speakers: List[str] = Field(default_factory=list)
     gemini_status: Optional[str] = None

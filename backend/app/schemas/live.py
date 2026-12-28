@@ -15,9 +15,6 @@ class TranscriptionConfigResponse(BaseModel):
     groq_configured: bool = False
     groq_model: str = "whisper-large-v3"
     groq_max_file_mb: float = 20.0
-    faster_whisper_installed: bool = False
-    whisper_device: str = "cpu"
-    whisper_compute_type: str = "int8"
     language: str = "auto"
     gemini_configured: bool = False
     gemini_model: str = "gemini-3.5-flash-lite"
@@ -58,9 +55,7 @@ class ExtensionWhoamiResponse(BaseModel):
     stt_provider: str = "groq"
     stt_model: str = "whisper-large-v3"
     groq_configured: bool = False
-    faster_whisper_installed: bool
-    whisper_model: str
-    gemini_configured: bool
+    gemini_configured: bool = False
 
 
 class ExtensionDeviceSummary(ORMModel):
@@ -101,7 +96,6 @@ class RecordingUploadResponse(BaseModel):
     stt_provider: str = "groq"
     stt_configured: bool = False
     detected_language: Optional[str] = None
-    faster_whisper_installed: bool = False
     error: Optional[str] = None
     message: str = ""
 
@@ -119,11 +113,10 @@ class TranscriptionJobStatusResponse(BaseModel):
     duration_seconds: Optional[int] = None
     utterance_count: int = 0
     source_id: Optional[int] = None
-    stt_provider: Optional[str] = None
+    stt_provider: Optional[str] = "groq"
     stt_configured: bool = False
     detected_language: Optional[str] = None
     gemini_status: Optional[str] = None
-    faster_whisper_installed: bool = False
     updated_at: Optional[str] = None
 
 
@@ -131,7 +124,7 @@ class MeetingTranscriptStateResponse(BaseModel):
     meeting_id: int
     transcription_status: str
     meeting_status: str
-    stt_provider: Optional[str] = None
+    stt_provider: Optional[str] = "groq"
     duration_seconds: Optional[int] = None
     estimated_cost_usd: Optional[float] = None
     started_at: Optional[datetime] = None
@@ -141,7 +134,6 @@ class MeetingTranscriptStateResponse(BaseModel):
     extension_connected: bool = False
     max_minutes_per_meeting: int = 120
     estimated_usd_per_minute: float = 0.0
-    faster_whisper_installed: bool = False
     detected_language: Optional[str] = None
     job_status: str = "idle"
     job_stage: str = "waiting"

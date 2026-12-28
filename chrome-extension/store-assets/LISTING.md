@@ -15,7 +15,7 @@ BriefReady — Google Meet Recorder helps freelancers and small agencies capture
 2. Open your Google Meet tab in Chrome.
 3. Confirm participant recording consent inside the popup.
 4. Click **Start Recording** — remote Meet audio and your microphone are captured on separate channels while playback stays audible.
-5. Click **Stop Recording** when the call ends. The finalized stereo WAV uploads to your local BriefReady backend (`http://127.0.0.1:8000`) for **post-meeting Faster-Whisper transcription**.
+5. Click **Stop Recording** when the call ends. The finalized stereo WAV uploads to your BriefReady backend (`http://127.0.0.1:8000`) for **post-meeting Groq Whisper API transcription** (`whisper-large-v3`).
 6. Review the timestamped transcript and optional Gemini-extracted suggestions inside BriefReady, then approve items to update your project.
 
 ## Category

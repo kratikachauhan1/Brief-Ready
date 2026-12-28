@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "BriefReady — Google Meet Recorder",
   "version": "1.0.0",
-  "description": "Records Google Meet tab audio and your microphone as separate channels and sends the recording to your local BriefReady app for post-meeting Faster-Whisper transcription.",
+  "description": "Records Google Meet tab audio and your microphone as separate channels and sends the recording to your BriefReady backend for post-meeting Groq Whisper API transcription.",
   "permissions": [
     "tabCapture",
     "offscreen",

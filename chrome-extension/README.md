@@ -1,6 +1,6 @@
 # BriefReady — Google Meet Recorder (Chrome Extension v1.0.0)
 
-Manifest V3 Chrome extension that captures **Google Meet tab audio** (remote participants, Channel 0) and **your physical microphone** (Channel 1) as separate channels, buffers the recording safely in IndexedDB, and uploads a finalized 16 kHz stereo `.wav` recording to your **local BriefReady backend** for **post-meeting Faster-Whisper transcription**.
+Manifest V3 Chrome extension that captures **Google Meet tab audio** (remote participants, Channel 0) and **your physical microphone** (Channel 1) as separate channels, buffers the recording safely in IndexedDB, and uploads a finalized 16 kHz stereo `.wav` recording to your **BriefReady backend** for **post-meeting Groq Whisper API transcription** (`whisper-large-v3`).
 
 ## Key Features
 - **Post-meeting workflow:** No live transcription streaming required, zero cloud STT keys in the extension.

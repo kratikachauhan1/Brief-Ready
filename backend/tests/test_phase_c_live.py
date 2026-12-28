@@ -6,13 +6,13 @@ import sys
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from urllib.parse import parse_qs, urlparse
 
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
+from app.api.routes import live as live_routes
 from app.core.config import settings
 from app.db.base import Base
 from app.db.session import get_db
@@ -23,7 +23,6 @@ from app.models.source import Source
 from app.models.transcript_suggestion import TranscriptSuggestion
 from app.schemas.extraction import AnalysisResultSummary
 from app.services import live_transcription, transcript_service, workspace_service
-from app.services.stt_provider import DeepgramNova3Provider, _resolve_speaker
 
 
 @pytest.fixture()
@@ -44,34 +43,15 @@ def env(tmp_path: Path, monkeypatch):
         finally:
             db.close()
 
-    monkeypatch.setattr(
-        live_transcription,
-        "settings",
-        replace(
-            settings,
-            stt_provider="deepgram",
-            deepgram_api_key="super-secret-deepgram-test-key",
-            deepgram_model="nova-3",
-            deepgram_language="multi",
-            stt_max_minutes_per_meeting=120,
-            stt_estimated_usd_per_minute=0.0077,
-        ),
+    test_cfg = replace(
+        settings,
+        groq_api_key="super-secret-groq-test-key",
+        groq_whisper_model="whisper-large-v3",
+        groq_language="",
+        stt_max_minutes_per_meeting=120,
     )
-    from app.api.routes import live as live_routes
-
-    monkeypatch.setattr(
-        live_routes,
-        "settings",
-        replace(
-            settings,
-            stt_provider="deepgram",
-            deepgram_api_key="super-secret-deepgram-test-key",
-            deepgram_model="nova-3",
-            deepgram_language="multi",
-            stt_max_minutes_per_meeting=120,
-            stt_estimated_usd_per_minute=0.0077,
-        ),
-    )
+    monkeypatch.setattr(live_transcription, "settings", test_cfg)
+    monkeypatch.setattr(live_routes, "settings", test_cfg)
 
     app.dependency_overrides[get_db] = _override
     with TestClient(app) as tc:
@@ -107,13 +87,13 @@ def test_transcription_config_hides_api_key(env):
     res = tc.get("/api/transcription/config")
     assert res.status_code == 200
     body = res.json()
-    assert body["stt_provider"] == "deepgram"
-    assert body["stt_model"] == "nova-3"
+    assert body["stt_provider"] == "groq"
+    assert body["stt_model"] == "whisper-large-v3"
     assert body["stt_configured"] is True
+    assert body["groq_configured"] is True
+    assert body["language"] == "auto"
     assert body["max_minutes_per_meeting"] == 120
-    assert body["estimated_usd_per_minute"] == 0.0077
-    assert body["estimated_usd_per_hour"] == round(0.0077 * 60.0, 2)
-    assert "super-secret-deepgram-test-key" not in res.text
+    assert "super-secret-groq-test-key" not in res.text
     assert "api_key" not in res.text.lower()
 
 
@@ -204,7 +184,7 @@ def test_persist_final_chunk_is_idempotent(env):
         start_ms=1000,
         end_ms=4200,
         confidence=0.98,
-        provider="deepgram",
+        provider="groq",
     )
     r2 = live_transcription.persist_final_chunk(
         db,
@@ -216,7 +196,7 @@ def test_persist_final_chunk_is_idempotent(env):
         start_ms=1000,
         end_ms=4200,
         confidence=0.95,
-        provider="deepgram",
+        provider="groq",
     )
     assert r1.id == r2.id
     assert r2.text == "We need a dark mode toggle."
@@ -244,7 +224,7 @@ def test_finalize_meeting_transcript_and_stop_endpoint(env, monkeypatch):
         start_ms=2000,
         end_ms=7000,
         confidence=0.97,
-        provider="deepgram",
+        provider="groq",
     )
     live_transcription.persist_final_chunk(
         db,
@@ -256,7 +236,7 @@ def test_finalize_meeting_transcript_and_stop_endpoint(env, monkeypatch):
         start_ms=8000,
         end_ms=13000,
         confidence=0.99,
-        provider="deepgram",
+        provider="groq",
     )
     db.close()
 
@@ -286,7 +266,7 @@ def test_finalize_meeting_transcript_and_stop_endpoint(env, monkeypatch):
         session.commit()
         return AnalysisResultSummary(
             status="completed",
-            model="gemini-2.5-flash",
+            model="gemini-3.5-flash-lite",
             extracted_count=1,
             verified_evidence_count=1,
             unverified_evidence_count=0,
@@ -303,11 +283,9 @@ def test_finalize_meeting_transcript_and_stop_endpoint(env, monkeypatch):
     assert state["source_id"] is not None
     assert called["source_id"] == state["source_id"]
     assert state["duration_seconds"] >= 119
-    assert state["estimated_cost_usd"] > 0
     assert len(state["chunks"]) == 2
     assert state["analysis"]["extracted_count"] == 1
 
-    # Verify assembled Source transcript preserves speakers and timestamps
     db = SessionLocal()
     src = db.get(Source, state["source_id"])
     assert src is not None
@@ -317,44 +295,8 @@ def test_finalize_meeting_transcript_and_stop_endpoint(env, monkeypatch):
     assert db.query(TranscriptSuggestion).filter_by(source_id=src.id, approval_status="pending").count() == 1
     db.close()
 
-    # Activity logged
     acts = tc.get(f"/api/projects/{project['id']}/activity").json()
     assert any(a["entity_type"] == "meeting" and a["action"] == "transcript_finalized" for a in acts)
-
-
-def test_deepgram_url_and_speaker_resolution():
-    async def noop(_):
-        pass
-
-    provider = DeepgramNova3Provider(
-        api_key="test-key",
-        model="nova-3",
-        language="multi",
-        sample_rate=16000,
-        channels=2,
-        on_segment=noop,
-    )
-    url = provider._build_url()
-    parsed = urlparse(url)
-    qs = parse_qs(parsed.query)
-    assert parsed.scheme == "wss"
-    assert parsed.netloc == "api.deepgram.com"
-    assert parsed.path == "/v1/listen"
-    assert qs["model"] == ["nova-3"]
-    assert qs["encoding"] == ["linear16"]
-    assert qs["sample_rate"] == ["16000"]
-    assert qs["channels"] == ["2"]
-    assert qs["multichannel"] == ["true"]
-    assert qs["diarize"] == ["true"]
-    assert qs["smart_format"] == ["true"]
-    assert qs["language"] == ["multi"]
-
-    # Channel 1 is always freelancer microphone
-    assert _resolve_speaker(1, [{"speaker": 0}, {"speaker": 2}]) == "You (Freelancer)"
-    # Channel 0 uses diarization majority speaker
-    assert _resolve_speaker(0, [{"speaker": 0}, {"speaker": 0}, {"speaker": 1}]) == "Client"
-    assert _resolve_speaker(0, [{"speaker": 1}, {"speaker": 1}, {"speaker": 0}]) == "Client Speaker 2"
-    assert _resolve_speaker(0, []) == "Client"
 
 
 def test_migration_0004_preserves_pre0004_backup(tmp_path: Path):

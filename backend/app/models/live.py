@@ -39,7 +39,7 @@ class TranscriptChunk(Base):
     end_ms: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     is_final: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     confidence: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
-    provider: Mapped[str] = mapped_column(String(40), nullable=False, default="deepgram")
+    provider: Mapped[str] = mapped_column(String(40), nullable=False, default="groq")
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utc_now, nullable=False
     )

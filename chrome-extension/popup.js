@@ -7,12 +7,11 @@ const CONSENT_NOTICE =
 const STAGE_LABELS = {
   waiting: "Waiting",
   uploading_wav: "Uploading recording to BriefReady backend...",
-  queued_for_transcription: "Queued for transcription",
+  queued_for_transcription: "Queued for Groq Whisper transcription",
   splitting_audio: "Splitting large recording into safe chunks...",
   transcribing_groq: "Transcribing audio with Groq Whisper...",
   transcribing_chunk: "Transcribing audio chunk with Groq Whisper...",
   merging_transcript: "Merging transcript segments...",
-  loading_whisper_model: "Loading Faster-Whisper model locally...",
   transcribing_client_channel: "Transcribing Meet tab audio (Client)...",
   transcribing_mic_channel: "Transcribing your microphone (You)...",
   saving_transcript: "Saving transcript to BriefReady...",
@@ -20,7 +19,6 @@ const STAGE_LABELS = {
   completed: "Transcription complete",
   completed_no_speech: "Finished (no speech detected)",
   missing_api_key: "Groq API key missing on backend",
-  missing_dependency: "Faster-Whisper not installed",
   failed: "Processing failed",
 };
 

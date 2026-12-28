@@ -26,7 +26,7 @@ from app.main import app
 from app.models.live import TranscriptChunk
 from app.models.meeting import Meeting
 from app.models.source import Source
-from app.services import ai_extraction, audio_service, groq_transcription, whisper_service
+from app.services import ai_extraction, audio_service, groq_transcription, meeting_audio_service
 
 
 def _make_mono_wav_bytes(duration_sec: float = 0.6, sample_rate: int = 16000) -> bytes:
@@ -98,16 +98,15 @@ def groq_env(tmp_path: Path, monkeypatch):
         groq_chunk_seconds=600,
         groq_chunk_overlap_seconds=2.0,
         groq_max_retries=2,
-        local_whisper_enabled=False,
         gemini_api_key="",
     )
     monkeypatch.setattr(groq_transcription, "settings", test_settings)
     monkeypatch.setattr(audio_service, "settings", test_settings)
-    monkeypatch.setattr(whisper_service, "settings", test_settings)
+    monkeypatch.setattr(meeting_audio_service, "settings", test_settings)
     monkeypatch.setattr(live_routes, "settings", test_settings)
     monkeypatch.setattr(ai_extraction, "settings", replace(test_settings, gemini_api_key=""))
     monkeypatch.setattr(audio_service, "SessionLocal", TestingSession)
-    monkeypatch.setattr(whisper_service, "SessionLocal", TestingSession)
+    monkeypatch.setattr(meeting_audio_service, "SessionLocal", TestingSession)
 
     app.dependency_overrides[get_db] = _override
     with TestClient(app) as tc:
@@ -282,8 +281,8 @@ def test_groq_google_meet_extension_dual_channel_dedupe_and_retry(groq_env, monk
 
     monkeypatch.setattr(groq_transcription, "transcribe_audio_file", _patched_transcribe)
 
-    # Disable auto-thread briefly? Test upload works even with LOCAL_WHISPER_ENABLED=false!
-    monkeypatch.setattr(whisper_service, "start_transcription_job", lambda *_a, **_kw: {"status": "queued", "stage": "queued_for_transcription", "progress": 5})
+    # Upload works directly with Groq backend (no local Whisper required)
+    monkeypatch.setattr(meeting_audio_service, "start_transcription_job", lambda *_a, **_kw: {"status": "queued", "stage": "queued_for_transcription", "progress": 5})
 
     stereo_wav = _make_stereo_wav_bytes(0.5, left_active=True, right_active=True)
     up = tc.post(
@@ -317,7 +316,7 @@ def test_groq_google_meet_extension_dual_channel_dedupe_and_retry(groq_env, monk
     assert dup2.json()["duplicate"] is True
 
     # Run transcription worker synchronously
-    whisper_service._run_transcription_worker(meeting["id"], run_gemini=False)
+    meeting_audio_service._run_transcription_worker(meeting["id"], run_gemini=False)
     st = tc.get(f"/api/extension/meetings/{meeting['id']}/status", headers=ext_headers).json()
     assert st["status"] == "completed"
     assert st["stt_provider"] == "groq"
@@ -523,9 +522,9 @@ def test_partial_chunk_failure_preserves_recording_and_allows_retry(groq_env, mo
     _, project, meeting, ext_headers = _create_project_and_meeting(tc)
     monkeypatch.setattr(groq_transcription.time, "sleep", lambda _s: None)
     monkeypatch.setattr(
-        whisper_service,
+        meeting_audio_service,
         "start_transcription_job",
-        lambda mid, **_kw: whisper_service.read_job_meta(mid),
+        lambda mid, **_kw: meeting_audio_service.read_job_meta(mid),
     )
 
     wav = _make_mono_wav_bytes(0.5)
@@ -542,7 +541,7 @@ def test_partial_chunk_failure_preserves_recording_and_allows_retry(groq_env, mo
 
     # First run fails (missing key) -> original recording kept on disk
     monkeypatch.setattr(groq_transcription, "settings", replace(test_settings, groq_api_key=""))
-    whisper_service._run_transcription_worker(meeting["id"], run_gemini=False)
+    meeting_audio_service._run_transcription_worker(meeting["id"], run_gemini=False)
     failed = tc.get(f"/api/extension/meetings/{meeting['id']}/status", headers=ext_headers).json()
     assert failed["status"] == "failed"
     assert failed["stage"] == "missing_api_key"
@@ -561,7 +560,7 @@ def test_partial_chunk_failure_preserves_recording_and_allows_retry(groq_env, mo
             "transcribe_audio_file",
             lambda p, **kw: orig(p, http_client=c, **kw),
         )
-        whisper_service._run_transcription_worker(meeting["id"], run_gemini=False)
+        meeting_audio_service._run_transcription_worker(meeting["id"], run_gemini=False)
 
     done = tc.get(f"/api/extension/meetings/{meeting['id']}/status", headers=ext_headers).json()
     assert done["status"] == "completed"

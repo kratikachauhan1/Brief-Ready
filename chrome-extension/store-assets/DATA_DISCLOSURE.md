@@ -9,7 +9,7 @@ Prepared for Chrome Web Store Developer Dashboard — Privacy Practices tab.
 
 | Category | Collected? | Purpose & Destination |
 | --- | --- | --- |
-| Audio (tab audio + microphone) | **Yes (user-initiated only)** | Captured only during active recording after consent confirmation. Temporarily buffered in IndexedDB, uploaded to the user's local BriefReady backend (`127.0.0.1:8000`), and transcribed locally via Faster-Whisper. Never sold or sent to cloud STT. |
+| Audio (tab audio + microphone) | **Yes (user-initiated only)** | Captured only during active recording after consent confirmation. Temporarily buffered in IndexedDB, uploaded to the user's configured BriefReady backend, and transcribed server-side via Groq Whisper API (`whisper-large-v3`). Never sold; no API keys exist in the extension. |
 | Authentication information (extension pairing token) | **Yes (local bearer token)** | Stored in `chrome.storage.local` to authenticate API requests to the user's local BriefReady backend. Revocable at any time. No Google OAuth passwords or tokens are stored in the extension. |
 | Website content / URL | **Google Meet tab URL only** | Checked solely to detect an active `https://meet.google.com/*` meeting tab. Never logged to external analytics or third parties. |
 | Personally identifiable info | **Minimal** | Displays workspace name and local account label returned by `/api/extension/whoami`. |

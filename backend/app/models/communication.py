@@ -65,7 +65,7 @@ class AudioRecording(Base):
     error_message: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     retry_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
 
-    stt_provider: Mapped[str] = mapped_column(String(40), nullable=False, default="faster-whisper")
+    stt_provider: Mapped[str] = mapped_column(String(40), nullable=False, default="groq")
     utterance_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     transcript_text: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     transcript_segments_json: Mapped[Optional[str]] = mapped_column(Text, nullable=True)

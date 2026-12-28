@@ -32,8 +32,8 @@ const WORKFLOW_STEPS = [
   },
   {
     step: "03",
-    title: "Transcribe locally after the call",
-    desc: "Audio uploads to your local backend and runs Faster-Whisper on your machine — zero cloud STT fees or bots.",
+    title: "Transcribe via Groq Whisper API",
+    desc: "Audio uploads securely to your BriefReady backend and transcribes via Groq Whisper (whisper-large-v3) — automatic chunking for long calls, zero bots.",
     icon: Cpu,
   },
   {
@@ -185,7 +185,7 @@ export default function HomePage() {
             <div className="animate-fade-up lg:col-span-6">
               <span className="inline-flex items-center gap-1.5 rounded-md border border-zinc-200 bg-zinc-50 px-2.5 py-1 text-[11px] font-medium text-zinc-600">
                 <ShieldCheck className="h-3.5 w-3.5 text-brand-600" />
-                Local-first · Post-meeting Faster-Whisper
+                Post-meeting Groq Whisper API · Human-reviewed briefs
               </span>
 
               <h1 className="mt-5 text-3xl font-semibold tracking-tight text-navy-900 sm:text-5xl sm:leading-[1.08]">
@@ -215,7 +215,7 @@ export default function HomePage() {
 
               <div className="mt-8 flex flex-wrap gap-x-6 gap-y-2 text-xs text-zinc-500">
                 <span className="inline-flex items-center gap-1.5">
-                  <Check className="h-3.5 w-3.5 text-emerald-600" /> Local SQLite &amp; Whisper
+                  <Check className="h-3.5 w-3.5 text-emerald-600" /> Cloud Groq Whisper (API-only)
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <Check className="h-3.5 w-3.5 text-emerald-600" /> No cloud recording bots
@@ -315,7 +315,7 @@ export default function HomePage() {
               From client conversation to signed-off scope in five steps.
             </h2>
             <p className="mt-2.5 text-sm leading-relaxed text-zinc-600">
-              Built around post-meeting reliability: record cleanly on your device, process locally with Faster-Whisper, and approve every project update explicitly.
+              Built around post-meeting reliability: record cleanly on your device, transcribe accurately via your backend Groq Whisper API, and approve every project update explicitly.
             </p>
           </div>
 

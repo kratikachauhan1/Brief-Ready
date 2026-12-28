@@ -53,18 +53,6 @@ def _default_cors_origins() -> List[str]:
     return origins
 
 
-def _default_local_whisper_enabled() -> bool:
-    explicit = os.getenv("LOCAL_WHISPER_ENABLED", "").strip().lower()
-    if explicit in {"1", "true", "yes", "on"}:
-        return True
-    if explicit in {"0", "false", "no", "off"}:
-        return False
-    # Disable local Faster-Whisper model downloads automatically in cloud deployments (e.g., Render).
-    is_render = os.getenv("RENDER", "").strip().lower() in {"1", "true", "yes"}
-    is_prod = os.getenv("APP_ENV", "development").strip().lower() == "production"
-    return not (is_render or is_prod)
-
-
 @dataclass(frozen=True)
 class Settings:
     app_name: str = field(default_factory=lambda: os.getenv("APP_NAME", "BriefReady API"))
@@ -90,10 +78,8 @@ class Settings:
         default_factory=lambda: os.getenv("GOOGLE_CLIENT_SECRET", "").strip()
     )
     google_redirect_uri: str = field(default_factory=_default_google_redirect_uri)
-    local_whisper_enabled: bool = field(default_factory=_default_local_whisper_enabled)
-    stt_provider: str = field(
-        default_factory=lambda: os.getenv("STT_PROVIDER", "groq").strip().lower()
-    )
+    # Audio transcription is API-only via Groq Whisper (whisper-large-v3).
+    stt_provider: str = "groq"
     groq_api_key: str = field(default_factory=lambda: os.getenv("GROQ_API_KEY", "").strip())
     groq_whisper_model: str = field(
         default_factory=lambda: os.getenv("GROQ_WHISPER_MODEL", "whisper-large-v3").strip()
@@ -122,26 +108,6 @@ class Settings:
     )
     groq_max_retries: int = field(
         default_factory=lambda: int(os.getenv("GROQ_MAX_RETRIES", "3"))
-    )
-    whisper_model: str = field(
-        default_factory=lambda: os.getenv("WHISPER_MODEL", "small").strip()
-    )
-    whisper_device: str = field(
-        default_factory=lambda: os.getenv("WHISPER_DEVICE", "auto").strip().lower()
-    )
-    whisper_compute_type: str = field(
-        default_factory=lambda: os.getenv("WHISPER_COMPUTE_TYPE", "int8").strip()
-    )
-    whisper_language: str = field(
-        default_factory=lambda: os.getenv("WHISPER_LANGUAGE", "").strip()
-    )
-    whisper_model_dir: Path = field(
-        default_factory=lambda: Path(
-            os.getenv("WHISPER_MODEL_DIR", str(BASE_DIR / "models" / "whisper"))
-        )
-    )
-    whisper_min_disk_mb: int = field(
-        default_factory=lambda: int(os.getenv("WHISPER_MIN_DISK_MB", "700"))
     )
     seed_sample_data_on_empty: bool = field(
         default_factory=lambda: os.getenv("SEED_SAMPLE_DATA_ON_EMPTY", "true").strip().lower()

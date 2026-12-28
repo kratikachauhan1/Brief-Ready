@@ -309,7 +309,7 @@ export const api = {
       body: JSON.stringify(payload),
     }),
 
-  // Meetings & Post-Meeting Faster-Whisper Transcription
+  // Meetings & Post-Meeting Groq Whisper Transcription
   listMeetings: (params = {}) => {
     const query = new URLSearchParams();
     if (params.projectId && params.projectId !== "all") {
@@ -370,9 +370,6 @@ export const api = {
       { method: "POST" }
     ),
   getTranscriptionConfig: () => request("/transcription/config"),
-  getWhisperModelStatus: () => request("/transcription/model/status"),
-  prepareWhisperModel: () =>
-    request("/transcription/model/prepare", { method: "POST" }),
   createExtensionPairingCode: () =>
     request("/extension/pairing-code", { method: "POST" }),
   listExtensionDevices: () => request("/extension/devices"),

@@ -1,6 +1,6 @@
 # BriefReady
 
-**BriefReady** is a local-first client & project intelligence workspace for freelancers and small agencies. It combines **client & project management**, **post-meeting local Faster-Whisper transcription**, a consent-first **Chrome Manifest V3 Google Meet recorder**, optional **Google Gemini evidence-backed requirement extraction**, **human-in-the-loop brief review & PDF export**, and **Render Docker deployment**.
+**BriefReady** is a client & project intelligence workspace for freelancers and small agencies. It combines **client & project management**, **post-meeting Groq Whisper API transcription (`whisper-large-v3`)**, a consent-first **Chrome Manifest V3 Google Meet recorder**, optional **Google Gemini evidence-backed requirement extraction**, **human-in-the-loop brief review & PDF export**, and **Render Docker deployment**.
 
 ---
 
@@ -8,7 +8,7 @@
 
 - **Workspace & Project Management:** Manage clients, projects, tasks, deadlines, and meeting history with automatic starter data seeding on empty databases (`SEED_SAMPLE_DATA_ON_EMPTY`).
 - **Multiple Transcript Sources:**
-  - **Chrome Extension + Faster-Whisper:** Record Google Meet calls locally via the Manifest V3 extension (`chrome-extension/`), split stereo `.wav` channels (Client vs. You), and transcribe offline post-meeting using `faster-whisper` + `ctranslate2`.
+  - **Chrome Extension + Groq Whisper API:** Record Google Meet calls via the Manifest V3 extension (`chrome-extension/`), split stereo `.wav` channels (Client vs. You), and transcribe post-meeting securely through the backend using Groq's `whisper-large-v3` API (with automatic chunking for recordings > 25 MB).
   - **Google Meet & Calendar OAuth 2.0:** Connect a Google Workspace account to view Calendar events with Meet links and import post-meeting transcripts.
   - **Manual Conversation Input:** Paste emails, chat logs, or discovery call notes directly into any project.
 - **Evidence-Backed AI Requirement Extraction (Optional Gemini):** Extracts atomic requirements classified into `STATED`, `UNCLEAR`, `MISSING`, and `CONFLICT`, detects negations/exclusions/corrections, separates developer commitments from client requests, and verifies verbatim quotations against source text.
@@ -27,12 +27,12 @@
 | --- | --- | --- |
 | **Web App** | React 18, Vite 6, Tailwind CSS, Lucide React | `http://127.0.0.1:5173` |
 | **Backend API** | FastAPI, SQLAlchemy 2.0, SQLite, `fpdf2` | `http://127.0.0.1:8000` (`http://127.0.0.1:8000/docs`) |
-| **Transcription** | Local Faster-Whisper + CTranslate2 | Background worker thread (post-meeting) |
+| **Transcription** | Groq Whisper API (`whisper-large-v3`) | Backend-only integration with PyAV chunking for >25 MB files |
 | **Chrome Extension** | Manifest V3 (`chrome-extension/`) | Downloadable ZIP at `http://127.0.0.1:5173/help/extension` |
 | **AI Analysis (External)** | Google Gemini REST API | Optional — requires internet & `GEMINI_API_KEY` |
 | **Deployment** | Multi-stage `Dockerfile` + FastAPI static serving | See [docs/ONLINE_DEPLOYMENT.md](docs/ONLINE_DEPLOYMENT.md) |
 
-> **Privacy & Honesty Note:** Audio capture, storage, and Faster-Whisper transcription run **100% locally** on your machine. **Gemini transcript analysis is an external API** that sends text transcripts (never raw audio) to Google when `GEMINI_API_KEY` is configured. If Gemini is unavailable or unconfigured, transcripts are preserved locally and can be analyzed later.
+> **Privacy & Honesty Note:** Audio transcription runs strictly through your backend via the **Groq Whisper API** (`GROQ_API_KEY`) — no Deepgram, no local Whisper models, and no API keys in the frontend or Chrome extension. **Gemini transcript analysis** sends text transcripts (never raw audio) to Google when `GEMINI_API_KEY` is configured. If either API is unavailable or unconfigured, recordings and transcripts remain safely preserved for retry.
 
 ---
 
@@ -47,7 +47,7 @@ Brief-Ready/
 │   │   ├── db/               # SQLAlchemy Base, engine, session, migrations
 │   │   ├── models/           # SQLite ORM models (projects, clients, meetings, live, requirements, evidence, briefs, etc.)
 │   │   ├── schemas/          # Pydantic request/response schemas
-│   │   └── services/         # AI extraction, Faster-Whisper, Google Meet/Calendar, review & PDF export
+│   │   └── services/         # AI extraction, Groq transcription, meeting audio, Google Meet/Calendar, review & PDF export
 │   ├── tests/                # Pytest integration & evaluation suite
 │   ├── .env.example
 │   └── requirements.txt
@@ -62,7 +62,7 @@ Brief-Ready/
 ├── docs/
 │   ├── ONLINE_DEPLOYMENT.md  # Render Docker deployment & persistent disk guide
 │   └── WEB_STORE_READINESS.md
-├── scripts/                  # seed_sample_data.py, setup_whisper.py, build_extension_zip.py
+├── scripts/                  # seed_sample_data.py, build_extension_zip.py
 ├── Dockerfile                # Multi-stage Node + Python production build
 ├── .dockerignore
 ├── setup.bat / setup.ps1     # Automated Windows setup
@@ -82,11 +82,12 @@ cd Brief-Ready
 ```
 
 `setup.bat` (running `setup.ps1`) automatically:
-1. Creates `backend\.venv` and installs all backend dependencies (`faster-whisper`, `ctranslate2`, `fpdf2`, FastAPI, SQLAlchemy).
+1. Creates `backend\.venv` and installs all backend dependencies (FastAPI, SQLAlchemy, PyAV, NumPy, `fpdf2`).
 2. Copies `backend\.env.example` → `backend\.env` and `frontend\.env.example` → `frontend\.env` *(only if missing — never overwrites existing `.env` files)*.
 3. Installs frontend `node_modules`.
 4. Initializes SQLite and safely seeds starter agency records **only if the database is empty** (`--if-empty`).
-5. Checks available disk space, **downloads and verifies the pinned Faster-Whisper model (`small`)** into `backend\models\whisper` *(internet required once; gitignored)*.
+
+Add your `GROQ_API_KEY` to `backend\.env` to enable audio transcription.
 
 Start both servers together:
 ```powershell
@@ -111,28 +112,24 @@ Copy-Item .env.example .env
 cd ..
 .\backend\.venv\Scripts\python.exe scripts\seed_sample_data.py --if-empty
 
-# 4. Download & verify local Faster-Whisper model (cached in backend\models\whisper)
-.\backend\.venv\Scripts\python.exe scripts\setup_whisper.py
-
-# 5. Run backend (Terminal 1)
+# 4. Run backend (Terminal 1)
 cd backend
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 
-# 6. Run frontend (Terminal 2)
+# 5. Run frontend (Terminal 2)
 cd frontend
 npm.cmd run dev
 ```
 
 ---
 
-## Faster-Whisper Model Policy
+## Audio Transcription (Groq Whisper API)
 
-- **Default model:** `small` (~465 MB download, balanced accuracy and speed on laptop CPUs).
-- **Default device:** `WHISPER_DEVICE=auto` (uses `cuda` + `float16` if an NVIDIA GPU is detected, otherwise `cpu` + `int8`).
-- **Persistent local cache:** `backend/models/whisper/` (override with `WHISPER_MODEL_DIR`).
-- **Never committed to Git:** `backend/models/`, `models/`, `*.bin`, `*.onnx`, and `backend/recordings/` are gitignored.
-- **Automatic bootstrap:** If you skip model download during setup (`.\setup.bat -SkipModelDownload`), the backend checks disk space and downloads the model automatically on first transcription or via **Settings**.
-- **No ffmpeg needed for extension `.wav` recordings:** Stereo 16 kHz PCM16 `.wav` files are split into Channel 0 (Client) and Channel 1 (You) using Python's stdlib `wave` module.
+- **Single provider:** Groq Whisper API (`whisper-large-v3`), called strictly from the FastAPI backend (`backend/app/services/groq_transcription.py`).
+- **No local models or Deepgram:** No model weights are downloaded or cached on disk, and no `faster-whisper`/`ctranslate2`/Deepgram packages are installed.
+- **Large recordings (> 25 MB):** Automatically streamed, resampled to 16 kHz mono, and split into overlapping MP3 chunks via **PyAV** (`av`, embedded FFmpeg libraries) with boundary deduplication and temporary file cleanup.
+- **Multilingual support:** Auto-detects English, Hindi, Hinglish, and other languages supported by `whisper-large-v3` (leave `GROQ_LANGUAGE=` blank).
+- **Stereo Meet separation:** Extension `.wav` recordings are split into Channel 0 (Client) and Channel 1 (You) using Python's stdlib `wave` module.
 
 ---
 
@@ -154,21 +151,23 @@ To rebuild the release ZIP and SHA-256 checksum:
 
 ## Environment Variables
 
-Never commit `.env`, `*.db`, `*.bak`, `backend/recordings/`, or `backend/models/`.
+Never commit `.env`, `*.db`, `*.bak`, or `backend/recordings/`.
 
 | Variable | Default / Required | Purpose |
 | --- | --- | --- |
 | `DATABASE_URL` | `sqlite:///./briefready.db` | SQLite database path |
 | `FRONTEND_URL` | `http://127.0.0.1:5173` | Frontend URL for OAuth redirects and links |
 | `SEED_SAMPLE_DATA_ON_EMPTY` | `true` | Seeds starter clients/projects only when DB is empty |
-| `WHISPER_MODEL` | `small` | `tiny`, `base`, `small`, `medium`, or `large-v3` |
-| `WHISPER_DEVICE` | `auto` | `auto`, `cpu`, or `cuda` |
-| `WHISPER_COMPUTE_TYPE` | `int8` | `int8` (CPU) or `float16` (GPU) |
+| `GROQ_API_KEY` | Required for transcription | Groq API key (server-side only; never exposed to browser or extension) |
+| `GROQ_WHISPER_MODEL` | `whisper-large-v3` | Groq Whisper model ID |
+| `GROQ_LANGUAGE` | Blank (auto-detect) | Optional ISO language code; leave blank for English/Hindi/Hinglish |
+| `GROQ_MAX_FILE_MB` | `20` | Safe upload limit per chunk (below Groq's 25 MB limit) |
+| `GROQ_CHUNK_SECONDS` | `600` | Target chunk duration for large recordings |
+| `GROQ_CHUNK_OVERLAP_SECONDS` | `2.0` | Overlap window to avoid losing words at chunk boundaries |
 | `GEMINI_API_KEY` | Optional | Enables Gemini requirement & suggestion extraction (server-side only; never exposed to browser) |
 | `GEMINI_MODEL` | `gemini-3.5-flash-lite` | Gemini model ID |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Optional | Enables Google Calendar & Meet OAuth 2.0 integration |
 | `GOOGLE_REDIRECT_URI` | Auto on Render (`RENDER_EXTERNAL_URL`), else `http://127.0.0.1:8000/api/integrations/google-meet/callback` | OAuth callback URL matching Google Cloud Console |
-| `LOCAL_WHISPER_ENABLED` | `true` locally / `false` on Render (`APP_ENV=production`) | Disables local Faster-Whisper downloads on cloud deployments |
 
 ---
 
@@ -184,9 +183,9 @@ BriefReady includes a multi-stage `Dockerfile` that builds the React frontend an
 ## Testing & Verification
 
 ```powershell
-# Backend test suite (isolated temp SQLite database; excludes stale Deepgram test file)
+# Backend test suite (isolated temp SQLite database)
 cd backend
-.\.venv\Scripts\python.exe -m pytest -v --ignore=tests/test_phase_c_live.py
+.\.venv\Scripts\python.exe -m pytest -v
 
 # Frontend production build
 cd frontend
@@ -203,4 +202,4 @@ npm.cmd run build
 - **Automatic local bootstrap:** `.\start-dev.bat` automatically runs `setup.ps1` if the virtual environment is missing and creates `.env` files from examples on first run.
 - **Resilient uploads:** Recordings recorded with the Chrome extension are buffered safely in IndexedDB with idempotent retry support until confirmed by the backend.
 - **Gemini & Google OAuth:** Configure keys in `backend/.env` for local runs or in **Render → Environment** for hosted deployments (never committed to Git).
-- **Cloud deployment:** On Render, `LOCAL_WHISPER_ENABLED=false` disables local model downloads while keeping project management, requirement review, PDF export, transcript import, Google Calendar/Meet OAuth, and Gemini AI analysis fully active.
+- **Cloud deployment:** On Render, audio transcription uses the Groq Whisper API (`GROQ_API_KEY`) directly from the backend — zero local model downloads — alongside project management, requirement review, PDF export, transcript import, Google Calendar/Meet OAuth, and Gemini AI analysis.

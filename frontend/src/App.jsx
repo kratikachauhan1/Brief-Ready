@@ -88,7 +88,7 @@ const PAGE_META = [
   {
     match: (path) => path === "/settings",
     title: "Settings",
-    subtitle: "Workspace health, local Faster-Whisper model, and data export",
+    subtitle: "Workspace health, Groq Whisper transcription status, and data export",
   },
 ];
 

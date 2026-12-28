@@ -8,8 +8,8 @@ const SECTIONS = [
     body: "During recording, audio chunks are buffered locally in Chrome IndexedDB so transient errors never lose recordings. Once your local BriefReady backend confirms upload receipt, the temporary IndexedDB buffer is cleared. Uploaded WAV files and SQLite records remain strictly on your computer.",
   },
   {
-    title: "3. Local Faster-Whisper Transcription",
-    body: "Audio is transcribed after the meeting on your own computer using Faster-Whisper (CPU int8 by default, optional CUDA GPU). Raw meeting audio is never sent to cloud speech-to-text providers.",
+    title: "3. Backend Groq Whisper API Transcription",
+    body: "After a meeting or audio call ends, recordings are uploaded securely to your configured BriefReady backend and transcribed via the Groq Whisper API (whisper-large-v3) using a server-side GROQ_API_KEY. No API keys are ever stored in the Chrome extension or frontend browser. No local transcription models are downloaded or executed.",
   },
   {
     title: "4. Optional External Gemini Analysis",
@@ -32,7 +32,7 @@ export default function PrivacyPolicyPage() {
         <div className="pb-4">
           <h2 className="text-lg font-semibold text-navy-900">Privacy Policy</h2>
           <p className="mt-1 text-xs text-zinc-400">
-            Last updated: December 21, 2026 · Applies to BriefReady Web App &amp; Chrome Extension v1.0.0
+            Last updated: December 28, 2026 · Applies to BriefReady Web App &amp; Chrome Extension v1.0.0
           </p>
         </div>
         {SECTIONS.map((s) => (

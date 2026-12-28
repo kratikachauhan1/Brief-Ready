@@ -4,8 +4,6 @@ import {
   Cpu,
   Database,
   Download,
-  HardDrive,
-  Loader2,
   RefreshCw,
   Server,
   Shield,
@@ -17,33 +15,20 @@ import { formatDateTime } from "../utils/format";
 export default function SettingsPage({ health, onRefreshHealth }) {
   const [checking, setChecking] = useState(false);
   const [exporting, setExporting] = useState(false);
-  const [modelStatus, setModelStatus] = useState(null);
-  const [preparingModel, setPreparingModel] = useState(false);
   const [txConfig, setTxConfig] = useState(null);
   const [statusMessage, setStatusMessage] = useState("");
   const [error, setError] = useState("");
 
   const loadTranscriptionInfo = useCallback(async () => {
     try {
-      const [cfg, mst] = await Promise.all([
-        api.getTranscriptionConfig().catch(() => null),
-        api.getWhisperModelStatus().catch(() => null),
-      ]);
+      const cfg = await api.getTranscriptionConfig().catch(() => null);
       if (cfg) setTxConfig(cfg);
-      if (mst) setModelStatus(mst);
     } catch {}
   }, []);
 
   useEffect(() => {
     loadTranscriptionInfo();
   }, [loadTranscriptionInfo]);
-
-  useEffect(() => {
-    if (!modelStatus) return;
-    if (!["checking", "downloading", "verifying"].includes(modelStatus.status)) return;
-    const t = setInterval(loadTranscriptionInfo, 2000);
-    return () => clearInterval(t);
-  }, [modelStatus?.status, loadTranscriptionInfo]);
 
   async function handleTestConnection() {
     setChecking(true);
@@ -61,21 +46,6 @@ export default function SettingsPage({ health, onRefreshHealth }) {
       setError(err.message || "Unable to connect to the local backend.");
     } finally {
       setChecking(false);
-    }
-  }
-
-  async function handlePrepareModel() {
-    setPreparingModel(true);
-    setError("");
-    setStatusMessage("");
-    try {
-      const res = await api.prepareWhisperModel();
-      setModelStatus(res);
-      setStatusMessage("Started local Faster-Whisper model download & verification.");
-    } catch (err) {
-      setError(err.message || "Could not start model download.");
-    } finally {
-      setPreparingModel(false);
     }
   }
 
@@ -104,7 +74,6 @@ export default function SettingsPage({ health, onRefreshHealth }) {
   }
 
   const isHealthy = health?.status === "ok" && health?.database === "connected";
-  const modelBusy = ["checking", "downloading", "verifying"].includes(modelStatus?.status);
 
   return (
     <div className="max-w-3xl space-y-5">
@@ -166,40 +135,30 @@ export default function SettingsPage({ health, onRefreshHealth }) {
             <div>
               <h2 className="text-sm font-semibold text-navy-900">Audio Transcription (Groq Whisper)</h2>
               <p className="text-xs text-zinc-400">
-                Server-side post-call &amp; Meet recording transcription. API keys remain strictly on the backend.
+                Cloud API post-call &amp; Meet recording transcription. API keys remain strictly on the backend.
               </p>
             </div>
           </div>
           <span
             className={`rounded-md border px-2 py-0.5 text-[11px] font-medium ${
-              txConfig?.stt_provider === "groq"
-                ? txConfig.groq_configured
-                  ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-                  : "border-amber-200 bg-amber-50 text-amber-800"
-                : "border-zinc-200 bg-zinc-50 text-zinc-600"
+              txConfig?.groq_configured
+                ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                : "border-amber-200 bg-amber-50 text-amber-800"
             }`}
           >
-            {txConfig?.stt_provider === "groq"
-              ? txConfig.groq_configured
-                ? "Groq Configured"
-                : "Key Missing"
-              : `Using ${txConfig?.stt_provider || "local"}`}
+            {txConfig?.groq_configured ? "Groq Configured" : "Key Missing"}
           </span>
         </div>
 
         <div className="grid gap-4 p-5 text-xs sm:grid-cols-3">
           <div>
-            <p className="text-zinc-400">Active Provider</p>
-            <p className="mt-0.5 font-mono font-medium text-navy-900">
-              {txConfig?.stt_provider || "groq"}
-            </p>
+            <p className="text-zinc-400">Provider</p>
+            <p className="mt-0.5 font-mono font-medium text-navy-900">groq</p>
           </div>
           <div>
             <p className="text-zinc-400">Model</p>
             <p className="mt-0.5 font-mono font-medium text-navy-900">
-              {txConfig?.stt_provider === "groq"
-                ? txConfig?.groq_model || txConfig?.stt_model || "whisper-large-v3"
-                : txConfig?.stt_model || "small"}
+              {txConfig?.groq_model || txConfig?.stt_model || "whisper-large-v3"}
             </p>
           </div>
           <div>
@@ -211,79 +170,7 @@ export default function SettingsPage({ health, onRefreshHealth }) {
         </div>
       </section>
 
-      {/* Local Faster-Whisper Model Bootstrap */}
-      <section className="surface-card overflow-hidden">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-100 px-5 py-4">
-          <div className="flex items-center gap-2.5">
-            <Cpu className="h-4 w-4 text-zinc-500" />
-            <div>
-              <h2 className="text-sm font-semibold text-navy-900">Local Faster-Whisper Model</h2>
-              <p className="text-xs text-zinc-400">
-                Post-meeting transcription runs locally. Model weights are cached locally and never committed to Git.
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={handlePrepareModel}
-            disabled={
-              preparingModel ||
-              modelBusy ||
-              modelStatus?.status === "disabled_on_cloud" ||
-              !modelStatus?.faster_whisper_installed
-            }
-            className="btn-primary px-3 py-1.5 text-xs"
-          >
-            {modelBusy || preparingModel ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            ) : (
-              <HardDrive className="h-3.5 w-3.5" />
-            )}
-            {modelStatus?.status === "disabled_on_cloud"
-              ? "Local Only"
-              : modelStatus?.model_cached
-                ? "Verify Model"
-                : "Download Model"}
-          </button>
-        </div>
-
-        <div className="space-y-3 p-5 text-xs">
-          <div className="grid gap-4 sm:grid-cols-3">
-            <div>
-              <p className="text-zinc-400">Model</p>
-              <p className="mt-0.5 font-mono font-medium text-navy-900">
-                {modelStatus?.model_name || txConfig?.stt_model || "small"}
-              </p>
-            </div>
-            <div>
-              <p className="text-zinc-400">Device / Precision</p>
-              <p className="mt-0.5 font-mono font-medium text-navy-900">
-                {modelStatus ? `${modelStatus.device} / ${modelStatus.compute_type}` : "—"}
-              </p>
-            </div>
-            <div>
-              <p className="text-zinc-400">Free Disk</p>
-              <p className="mt-0.5 font-medium tabular-nums text-navy-900">
-                {modelStatus ? `${(modelStatus.free_disk_mb / 1024).toFixed(1)} GB` : "—"}
-              </p>
-            </div>
-          </div>
-
-          <div className="rounded-md border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 text-zinc-700">
-            <span className="font-medium capitalize text-navy-900">
-              {modelStatus?.status ? modelStatus.status.replace(/_/g, " ") : "Checking..."}:
-            </span>{" "}
-            {modelStatus?.message || "Fetching local transcription status..."}
-            {modelStatus?.model_dir && (
-              <p className="mt-1 font-mono text-[11px] text-zinc-400">
-                Cache: {modelStatus.model_dir}
-              </p>
-            )}
-          </div>
-        </div>
-      </section>
-
-      {/* External API Notice (Gemini) */}
+      {/* External API Notice (Groq + Gemini) */}
       <section className="surface-card p-5">
         <div className="flex items-start gap-2.5">
           <Shield className="mt-0.5 h-4 w-4 shrink-0 text-zinc-500" />

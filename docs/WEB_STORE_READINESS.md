@@ -18,7 +18,7 @@
 - **No obfuscated code**
 - **No embedded API keys or Google OAuth secrets**
 - **Explicit participant consent checkbox + persistent red `REC` indicator**
-- **Accurate local Faster-Whisper + external Gemini API disclosures**
+- **Accurate backend Groq Whisper API + external Gemini API disclosures**
 
 ## Remaining Before Publishing
 1. Register Chrome Web Store Developer Account (\$5 USD fee)

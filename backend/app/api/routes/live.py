@@ -36,7 +36,7 @@ from app.schemas.live import (
     TranscriptionJobStatusResponse,
 )
 from app.schemas.meeting import MeetingResponse
-from app.services import live_transcription, meeting_service, whisper_bootstrap, whisper_service
+from app.services import live_transcription, meeting_audio_service, meeting_service
 
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=["transcription-and-extension"])
@@ -63,28 +63,17 @@ def _require_ext_token(db: Session, authorization: Optional[str]):
 
 @router.get("/transcription/config", response_model=TranscriptionConfigResponse)
 def get_transcription_config() -> TranscriptionConfigResponse:
-    """Expose non-secret transcription provider (Groq / Faster-Whisper) and Gemini readiness."""
-    provider = (settings.stt_provider or "groq").strip().lower()
+    """Expose non-secret Groq Whisper transcription and Gemini readiness."""
     groq_ok = bool((settings.groq_api_key or "").strip())
-    fw_ok = settings.local_whisper_enabled and whisper_service.is_faster_whisper_installed()
-    device, compute_type = (
-        whisper_bootstrap.detect_compute_device(settings.whisper_device)
-        if settings.local_whisper_enabled
-        else ("disabled", "cloud")
-    )
-    is_groq = provider == "groq"
     return TranscriptionConfigResponse(
         mode="post_meeting",
-        stt_provider=provider,
-        stt_model=settings.groq_whisper_model if is_groq else settings.whisper_model,
-        stt_configured=groq_ok if is_groq else fw_ok,
+        stt_provider="groq",
+        stt_model=settings.groq_whisper_model,
+        stt_configured=groq_ok,
         groq_configured=groq_ok,
         groq_model=settings.groq_whisper_model,
         groq_max_file_mb=settings.groq_max_file_mb,
-        faster_whisper_installed=fw_ok,
-        whisper_device=device,
-        whisper_compute_type=compute_type,
-        language=(settings.groq_language or "auto") if is_groq else (settings.whisper_language or "auto"),
+        language=settings.groq_language or "auto",
         gemini_configured=bool(settings.gemini_api_key),
         gemini_model=settings.gemini_model,
         max_minutes_per_meeting=settings.stt_max_minutes_per_meeting,
@@ -92,18 +81,6 @@ def get_transcription_config() -> TranscriptionConfigResponse:
         estimated_usd_per_minute=0.0,
         estimated_usd_per_hour=0.0,
     )
-
-
-@router.get("/transcription/model/status")
-def get_whisper_model_status() -> dict:
-    """Return real local Faster-Whisper package, device, disk, and cache status."""
-    return whisper_bootstrap.get_model_status()
-
-
-@router.post("/transcription/model/prepare")
-def prepare_whisper_model() -> dict:
-    """Start non-blocking local download & verification of the pinned Faster-Whisper model."""
-    return whisper_bootstrap.start_background_prepare(verify_load=True)
 
 
 # --- Extension Pairing & Devices ---
@@ -147,7 +124,6 @@ def extension_whoami(
     token_row = _require_ext_token(db, authorization)
     ws = db.get(Workspace, token_row.workspace_id)
     user = db.get(User, token_row.user_id)
-    provider = (settings.stt_provider or "groq").strip().lower()
     groq_ok = bool((settings.groq_api_key or "").strip())
     return ExtensionWhoamiResponse(
         paired=True,
@@ -157,11 +133,9 @@ def extension_whoami(
         workspace_name=ws.name if ws else "Local Workspace",
         workspace_slug=ws.slug if ws else "personal",
         account_email=user.email if user else "local@briefready.app",
-        stt_provider=provider,
-        stt_model=settings.groq_whisper_model if provider == "groq" else settings.whisper_model,
+        stt_provider="groq",
+        stt_model=settings.groq_whisper_model,
         groq_configured=groq_ok,
-        faster_whisper_installed=whisper_service.is_faster_whisper_installed(),
-        whisper_model=settings.whisper_model,
         gemini_configured=bool(settings.gemini_api_key),
     )
 
@@ -233,18 +207,9 @@ async def _handle_upload_recording(
     duration_seconds: Optional[float],
     run_gemini: bool,
 ) -> RecordingUploadResponse:
-    provider = (settings.stt_provider or "groq").strip().lower()
-    if provider == "faster-whisper" and not settings.local_whisper_enabled:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=(
-                "Local Faster-Whisper audio transcription is disabled on this hosted deployment. "
-                "Configure STT_PROVIDER=groq with GROQ_API_KEY, or use Manual Transcript Import instead."
-            ),
-        )
     raw_bytes = await _read_upload_capped(file, settings.max_recording_upload_mb)
     try:
-        meta, is_dup = whisper_service.save_uploaded_recording(
+        meta, is_dup = meeting_audio_service.save_uploaded_recording(
             db,
             meeting,
             filename=file.filename or "recording.wav",
@@ -256,25 +221,16 @@ async def _handle_upload_recording(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
     if not is_dup:
-        meta = whisper_service.start_transcription_job(meeting.id, run_gemini=run_gemini)
+        meta = meeting_audio_service.start_transcription_job(meeting.id, run_gemini=run_gemini)
 
     groq_ok = bool((settings.groq_api_key or "").strip())
-    fw_ok = whisper_service.is_faster_whisper_installed()
-    stt_ok = groq_ok if provider == "groq" else fw_ok
     if is_dup:
         msg = "Duplicate upload detected — returning existing transcription job status."
-    elif provider == "groq":
-        msg = (
-            f"Recording uploaded and queued for Groq Whisper ({settings.groq_whisper_model}) transcription."
-            if groq_ok
-            else "Recording saved safely. GROQ_API_KEY is not configured in backend/.env yet — add it and click Retry Transcription."
-        )
+    elif groq_ok:
+        msg = f"Recording uploaded and queued for Groq Whisper ({settings.groq_whisper_model}) transcription."
     else:
-        msg = (
-            "Recording uploaded and queued for local Faster-Whisper transcription."
-            if fw_ok
-            else "Recording saved locally. Faster-Whisper is not installed yet — install it and click Retry Transcription."
-        )
+        msg = "Recording saved safely. GROQ_API_KEY is not configured in backend/.env yet — add it and click Retry Transcription."
+
     return RecordingUploadResponse(
         meeting_id=meeting.id,
         status=meta.get("status", "queued"),
@@ -287,24 +243,21 @@ async def _handle_upload_recording(
         channels=meta.get("channels"),
         sample_rate=meta.get("sample_rate"),
         duration_seconds=meta.get("duration_seconds"),
-        stt_provider=meta.get("stt_provider") or provider,
-        stt_configured=stt_ok,
+        stt_provider="groq",
+        stt_configured=groq_ok,
         detected_language=meta.get("detected_language"),
-        faster_whisper_installed=fw_ok,
         error=meta.get("error"),
         message=msg,
     )
 
 
 def _build_job_status(db: Session, meeting: Meeting) -> TranscriptionJobStatusResponse:
-    meta = whisper_service.read_job_meta(meeting.id)
+    meta = meeting_audio_service.read_job_meta(meeting.id)
     chunk_count = (
         db.scalar(select(func.count(TranscriptChunk.id)).where(TranscriptChunk.meeting_id == meeting.id))
         or 0
     )
-    provider = meta.get("stt_provider") or meeting.stt_provider or (settings.stt_provider or "groq").strip().lower()
     groq_ok = bool((settings.groq_api_key or "").strip())
-    fw_ok = whisper_service.is_faster_whisper_installed()
     return TranscriptionJobStatusResponse(
         meeting_id=meeting.id,
         status=meta.get("status", meeting.transcription_status if meeting.transcription_status != "not_started" else "idle"),
@@ -318,11 +271,10 @@ def _build_job_status(db: Session, meeting: Meeting) -> TranscriptionJobStatusRe
         duration_seconds=meeting.duration_seconds or meta.get("duration_seconds"),
         utterance_count=int(meta.get("utterance_count") or chunk_count),
         source_id=meeting.source_id,
-        stt_provider=provider,
-        stt_configured=groq_ok if provider == "groq" else fw_ok,
+        stt_provider=meta.get("stt_provider") or "groq",
+        stt_configured=groq_ok,
         detected_language=meta.get("detected_language"),
         gemini_status=meta.get("gemini_status"),
-        faster_whisper_installed=fw_ok,
         updated_at=meta.get("updated_at"),
     )
 
@@ -391,13 +343,13 @@ def extension_retry_transcription(
     )
     if not meeting:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Meeting not found in workspace.")
-    meta = whisper_service.read_job_meta(meeting.id)
+    meta = meeting_audio_service.read_job_meta(meeting.id)
     if not meta.get("recording_filename"):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="No uploaded recording found for this meeting. Upload a recording first.",
         )
-    whisper_service.start_transcription_job(meeting.id, run_gemini=run_gemini)
+    meeting_audio_service.start_transcription_job(meeting.id, run_gemini=run_gemini)
     return _build_job_status(db, meeting)
 
 
@@ -459,13 +411,13 @@ def retry_meeting_transcription(
     )
     if not meeting:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Meeting not found.")
-    meta = whisper_service.read_job_meta(meeting.id)
+    meta = meeting_audio_service.read_job_meta(meeting.id)
     if not meta.get("recording_filename"):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="No uploaded recording found for this meeting.",
         )
-    whisper_service.start_transcription_job(meeting.id, run_gemini=run_gemini)
+    meeting_audio_service.start_transcription_job(meeting.id, run_gemini=run_gemini)
     return _build_job_status(db, meeting)
 
 

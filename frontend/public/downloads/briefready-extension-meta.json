@@ -4,10 +4,10 @@
   "manifest_version": 3,
   "filename": "briefready-extension-v1.0.0.zip",
   "download_url": "/downloads/briefready-extension-v1.0.0.zip",
-  "size_bytes": 33007,
+  "size_bytes": 33005,
   "size_kb": 32.2,
-  "sha256": "5c7bb9f87864b648cf5e86b2e051de395af28a3359a2f1def18da1141a9721fb",
-  "built_at": "2026-12-21T13:34:10.703701+00:00",
+  "sha256": "c702604ecc0960c3a66ebf8d04f3dea84b2afeb8d1a2bb9cbb265e51b1cb98a1",
+  "built_at": "2026-12-28T07:29:18.104534+00:00",
   "included_files": [
     "manifest.json",
     "background.js",

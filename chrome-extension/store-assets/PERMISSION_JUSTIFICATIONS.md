@@ -17,7 +17,7 @@ Every permission requested in `chrome-extension/manifest.json` (v1.0.0) has been
 | Pattern | Justification |
 | --- | --- |
 | `https://meet.google.com/*` | Restricts tab detection and user-initiated audio capture strictly to Google Meet call tabs. |
-| `http://127.0.0.1:8000/*` | Connects to the developer's local BriefReady FastAPI backend for pairing, listing scheduled meetings, uploading finalized post-meeting WAV recordings, and polling Faster-Whisper job status. |
+| `http://127.0.0.1:8000/*` | Connects to the developer's local BriefReady FastAPI backend for pairing, listing scheduled meetings, uploading finalized post-meeting WAV recordings, and polling Groq Whisper transcription job status. |
 | `http://localhost:8000/*` | Same local backend support when accessed via `localhost` instead of `127.0.0.1`. |
 
 ## Explicitly NOT Requested

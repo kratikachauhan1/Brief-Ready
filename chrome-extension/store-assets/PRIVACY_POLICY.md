@@ -15,8 +15,8 @@
 - Once your configured local BriefReady backend (`http://127.0.0.1:8000`) confirms upload receipt, the temporary IndexedDB buffer is cleared.
 - Uploaded recordings (`.wav`), transcripts, clients, projects, tasks, and briefs are stored locally on your machine in `backend/recordings/` and SQLite (`backend/briefready.db`).
 
-## 3. Local Post-Meeting Transcription (Faster-Whisper)
-- Meeting audio is transcribed **after the meeting ends** on your own computer using **Faster-Whisper** (`cpu` / `int8` by default, optional `cuda` GPU).
+## 3. Backend Post-Meeting Transcription (Groq Whisper API)
+- Meeting audio is transcribed **after the meeting ends** via your BriefReady backend calling the **Groq Whisper API** (`whisper-large-v3`) using a server-side `GROQ_API_KEY`. No API keys are stored in the extension or browser, and no local transcription models are downloaded.
 - Raw meeting audio is never streamed or uploaded to cloud speech-to-text services.
 
 ## 4. External AI Analysis (Google Gemini API)

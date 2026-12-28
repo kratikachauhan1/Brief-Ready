@@ -19,7 +19,7 @@ from app.db.base import Base
 from app.db.session import get_db
 from app.main import app
 from app.models.oauth_token import GoogleOAuthToken
-from app.services import sample_seed, whisper_bootstrap, whisper_service
+from app.services import groq_transcription, meeting_audio_service, sample_seed
 
 
 def _make_stereo_wav_bytes(duration_sec: float = 0.5, sample_rate: int = 16000) -> bytes:
@@ -43,9 +43,7 @@ def _make_stereo_wav_bytes(duration_sec: float = 0.5, sample_rate: int = 16000) 
 def isolated_env(tmp_path: Path, monkeypatch):
     db_file = tmp_path / "test_briefready.db"
     rec_dir = tmp_path / "recordings"
-    model_dir = tmp_path / "models" / "whisper"
     rec_dir.mkdir(parents=True)
-    model_dir.mkdir(parents=True)
 
     engine = create_engine(
         f"sqlite:///{db_file.as_posix()}",
@@ -64,19 +62,20 @@ def isolated_env(tmp_path: Path, monkeypatch):
 
     from app.api.routes import live as live_routes
 
-    monkeypatch.setattr(whisper_service, "settings", replace(settings, stt_provider="faster-whisper", recordings_dir=rec_dir, whisper_model_dir=model_dir))
-    monkeypatch.setattr(live_routes, "settings", replace(settings, stt_provider="faster-whisper", local_whisper_enabled=True, recordings_dir=rec_dir, whisper_model_dir=model_dir))
-    monkeypatch.setattr(whisper_bootstrap, "settings", replace(settings, whisper_model_dir=model_dir))
-    monkeypatch.setattr(whisper_service, "SessionLocal", TestingSession)
+    test_cfg = replace(settings, recordings_dir=rec_dir, groq_api_key="")
+    monkeypatch.setattr(meeting_audio_service, "settings", test_cfg)
+    monkeypatch.setattr(groq_transcription, "settings", test_cfg)
+    monkeypatch.setattr(live_routes, "settings", test_cfg)
+    monkeypatch.setattr(meeting_audio_service, "SessionLocal", TestingSession)
     app.dependency_overrides[get_db] = _override
     with TestClient(app) as tc:
-        yield tc, TestingSession, rec_dir, model_dir
+        yield tc, TestingSession, rec_dir
     app.dependency_overrides.clear()
     engine.dispose()
 
 
 def test_sample_seed_on_fresh_install_and_overview(isolated_env):
-    tc, SessionLocal, _, _ = isolated_env
+    tc, SessionLocal, _ = isolated_env
     db = SessionLocal()
     try:
         res1 = sample_seed.seed_if_empty(db)
@@ -106,7 +105,7 @@ def test_sample_seed_on_fresh_install_and_overview(isolated_env):
 
 
 def test_sample_seed_never_overwrites_existing_real_data(isolated_env):
-    tc, SessionLocal, _, _ = isolated_env
+    tc, SessionLocal, _ = isolated_env
     client = tc.post("/api/clients", json={"name": "Existing Real Client"}).json()
     proj = tc.post(
         "/api/projects",
@@ -133,27 +132,26 @@ def test_sample_seed_never_overwrites_existing_real_data(isolated_env):
     assert len(tc.get("/api/clients").json()) == 1
 
 
-def test_whisper_model_status_and_disk_check(isolated_env):
-    tc, _, _, model_dir = isolated_env
-    st = tc.get("/api/transcription/model/status").json()
-    assert st["model_name"] == settings.whisper_model
-    assert st["model_dir"] == str(model_dir)
-    assert st["free_disk_mb"] > 0
-    assert st["device"] in {"cpu", "cuda"}
+def test_legacy_local_model_endpoints_removed(isolated_env):
+    tc, _, _ = isolated_env
+    openapi_paths = set(tc.get("/openapi.json").json().get("paths", {}).keys())
+    assert "/api/transcription/model/status" not in openapi_paths
+    assert "/api/transcription/model/prepare" not in openapi_paths
+    assert tc.get("/api/transcription/model/status").status_code == 404
+    assert tc.post("/api/transcription/model/prepare").status_code in {404, 405}
 
 
 def test_stereo_wav_channel_split(tmp_path: Path):
     src = tmp_path / "stereo.wav"
     src.write_bytes(_make_stereo_wav_bytes(duration_sec=0.3))
-    ch0, ch1 = whisper_service.split_stereo_wav_to_mono(src, tmp_path)
+    ch0, ch1 = meeting_audio_service.split_stereo_wav_to_mono(src, tmp_path)
     assert ch0.exists() and ch1.exists()
-    assert whisper_service._has_audio_energy(ch0) is True
-    assert whisper_service._has_audio_energy(ch1) is False
+    assert meeting_audio_service.has_audio_energy(ch0) is True
+    assert meeting_audio_service.has_audio_energy(ch1) is False
 
 
-def test_recording_upload_dedupe_and_retry(isolated_env, monkeypatch):
-    tc, _, _, _ = isolated_env
-    monkeypatch.setattr(whisper_bootstrap, "is_faster_whisper_installed", lambda: False)
+def test_recording_upload_dedupe_and_retry(isolated_env):
+    tc, _, _ = isolated_env
 
     c = tc.post("/api/clients", json={"name": "Upload Client"}).json()
     p = tc.post(
@@ -195,10 +193,10 @@ def test_recording_upload_dedupe_and_retry(isolated_env, monkeypatch):
             break
         time.sleep(0.1)
     assert st["status"] == "failed"
-    assert "faster-whisper" in (st["error"] or "").lower()
+    assert "groq_api_key" in (st["error"] or "").lower()
 
     # Duplicate upload prevention when already completed/queued
-    whisper_service.write_job_meta(m["id"], {"status": "completed", "client_upload_id": "rec-uniq-1"})
+    meeting_audio_service.write_job_meta(m["id"], {"status": "completed", "client_upload_id": "rec-uniq-1"})
     r_dup = tc.post(
         f"/api/extension/meetings/{m['id']}/upload-recording",
         headers=headers,

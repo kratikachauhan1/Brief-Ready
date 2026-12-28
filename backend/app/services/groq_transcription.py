@@ -2,7 +2,7 @@
 
 Used by BOTH:
 1. Audio Calls / uploaded recordings (`audio_service.py`)
-2. Google Meet browser extension recordings (`whisper_service.py`)
+2. Google Meet browser extension recordings (`meeting_audio_service.py`)
 
 Features:
 - Official Groq Audio Transcriptions endpoint (`whisper-large-v3`)
@@ -664,18 +664,18 @@ def transcribe_audio_file(
     timeout_seconds = float(settings.groq_timeout_seconds or 120.0)
     max_retries = int(settings.groq_max_retries if settings.groq_max_retries is not None else 3)
 
-    from app.services import whisper_service
+    from app.services import meeting_audio_service
 
     temp_dir = Path(tempfile.mkdtemp(prefix="br_groq_"))
     try:
         targets: List[Tuple[int, str, Path]] = []
         if split_stereo and audio_path.suffix.lower() == ".wav":
-            ch, _sr, sampwidth, _dur = whisper_service.inspect_wav_header(audio_path)
+            ch, _sr, sampwidth, _dur = meeting_audio_service.inspect_wav_header(audio_path)
             if ch == 2 and sampwidth == 2:
-                ch0, ch1 = whisper_service.split_stereo_wav_to_mono(audio_path, temp_dir)
-                if whisper_service._has_audio_energy(ch0):
+                ch0, ch1 = meeting_audio_service.split_stereo_wav_to_mono(audio_path, temp_dir)
+                if meeting_audio_service.has_audio_energy(ch0):
                     targets.append((0, "Client", ch0))
-                if whisper_service._has_audio_energy(ch1):
+                if meeting_audio_service.has_audio_energy(ch1):
                     targets.append((1, "You (Freelancer)", ch1))
                 if not targets:
                     return GroqTranscriptionResult(

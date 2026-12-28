@@ -16,12 +16,11 @@ import { formatDateTime } from "../../utils/format";
 
 const STAGE_LABELS = {
   awaiting_transcription: "Ready to transcribe",
-  queued_for_transcription: "Queued for transcription...",
+  queued_for_transcription: "Queued for Groq Whisper transcription...",
   splitting_audio: "Splitting large recording into safe chunks...",
   transcribing_groq: "Transcribing audio with Groq Whisper...",
   transcribing_chunk: "Transcribing audio chunk with Groq Whisper...",
   merging_transcript: "Merging transcript segments chronologically...",
-  loading_whisper_model: "Loading Faster-Whisper model...",
   transcribing_audio: "Transcribing audio with timestamps...",
   transcribing_client_channel: "Transcribing client channel...",
   transcribing_mic_channel: "Transcribing microphone channel...",
@@ -31,7 +30,6 @@ const STAGE_LABELS = {
   completed: "Completed",
   completed_no_speech: "Finished (no speech detected)",
   missing_api_key: "Groq API key not configured",
-  whisper_unavailable: "Faster-Whisper unavailable",
   file_missing: "Audio file missing",
   failed: "Processing failed",
 };
@@ -80,10 +78,7 @@ export default function AudioRecordingsPanel({
     api.getTranscriptionConfig().then(setTxConfig).catch(() => {});
   }, []);
 
-  const isGroq = (txConfig?.stt_provider || "groq") === "groq";
-  const engineLabel = isGroq
-    ? `Groq Whisper (${txConfig?.stt_model || "whisper-large-v3"})`
-    : "Local Faster-Whisper";
+  const engineLabel = `Groq Whisper (${txConfig?.groq_model || txConfig?.stt_model || "whisper-large-v3"})`;
 
   useEffect(() => {
     if (projectId) setSelectedProjectId(String(projectId));

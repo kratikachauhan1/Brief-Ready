@@ -8,6 +8,6 @@ pytest>=8.3.0
 httpx>=0.28.0
 fpdf2>=2.8.0
 python-multipart>=0.0.12
-# Pinned local post-meeting transcription engine (model weights download locally on first setup)
-faster-whisper==1.2.1
-ctranslate2==4.9.4
+# Cloud API audio chunking / conversion (PyAV embeds FFmpeg libraries for >25 MB Groq uploads)
+av>=12.0.0
+numpy>=1.26.0

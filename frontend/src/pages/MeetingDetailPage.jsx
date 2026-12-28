@@ -42,12 +42,11 @@ const SUG_META = {
 
 const STAGE_LABEL = {
   waiting: "Ready for recording upload",
-  queued_for_transcription: "Queued for transcription",
+  queued_for_transcription: "Queued for Groq Whisper transcription",
   splitting_audio: "Splitting large recording into safe chunks...",
   transcribing_groq: "Transcribing audio with Groq Whisper...",
   transcribing_chunk: "Transcribing audio chunk with Groq Whisper...",
   merging_transcript: "Merging transcript segments chronologically...",
-  loading_whisper_model: "Loading local Faster-Whisper model...",
   transcribing_client_channel: "Transcribing Meet tab audio (Client)...",
   transcribing_mic_channel: "Transcribing microphone (You)...",
   saving_transcript: "Saving transcript to BriefReady...",
@@ -55,7 +54,6 @@ const STAGE_LABEL = {
   completed: "Completed",
   completed_no_speech: "Finished (no speech detected)",
   missing_api_key: "Groq API key not configured",
-  missing_dependency: "Faster-Whisper not installed",
   failed: "Processing failed",
 };
 
@@ -323,9 +321,7 @@ export default function MeetingDetailPage() {
           <div>
             <p className="text-zinc-400">Engine</p>
             <p className="mt-0.5 font-medium text-navy-900">
-              {txState?.stt_provider === "faster-whisper"
-                ? "Local Faster-Whisper"
-                : "Groq Whisper (whisper-large-v3)"}
+              Groq Whisper (whisper-large-v3)
               {txState?.detected_language ? ` · ${txState.detected_language}` : ""}
             </p>
           </div>

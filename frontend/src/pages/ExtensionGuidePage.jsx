@@ -25,7 +25,7 @@ const USE_STEPS = [
   "Obtain participant consent and check the consent box in the popup.",
   "Click Start Recording — Meet audio stays audible while the REC badge shows.",
   "When the meeting finishes, click Stop Recording.",
-  "Wait for the local WAV upload and post-meeting Faster-Whisper transcription.",
+  "Wait for the WAV upload and post-meeting Groq Whisper transcription.",
   "Open the meeting in BriefReady to review the transcript and Gemini insights.",
   "Approve items to update requirements, tasks, commitments, or client questions.",
 ];
@@ -44,8 +44,8 @@ const TROUBLESHOOTING = [
     a: "Your audio stays buffered safely in Chrome IndexedDB until the local backend confirms receipt. Start BriefReady on port 8000 and click Retry Upload.",
   },
   {
-    q: "Transcription failed or model not ready",
-    a: "Open Settings → Local Faster-Whisper Model to check package status, disk space, and download the model. Once ready, click Retry Transcription on the meeting page.",
+    q: "Transcription failed or API key missing",
+    a: "Verify GROQ_API_KEY is configured in backend/.env (or your host environment variables) and check Settings → Audio Transcription (Groq Whisper). Your recording stays saved safely — click Retry Transcription on the meeting page.",
   },
   {
     q: "Extension pairing expired or revoked",
@@ -94,7 +94,7 @@ export default function ExtensionGuidePage() {
               BriefReady Chrome Extension (v{meta.version})
             </h2>
             <p className="mt-1.5 text-xs leading-relaxed text-zinc-600">
-              Manifest V3 extension that records Google Meet tab audio and your microphone on separate channels, then uploads the recording to your local BriefReady backend for post-meeting Faster-Whisper transcription.
+              Manifest V3 extension that records Google Meet tab audio and your microphone on separate channels, then uploads the recording to your BriefReady backend for post-meeting Groq Whisper API transcription.
             </p>
           </div>
           <a
@@ -203,7 +203,7 @@ export default function ExtensionGuidePage() {
       <div className="surface-card flex items-start gap-3 p-4 text-xs text-zinc-600">
         <Shield className="mt-0.5 h-4 w-4 shrink-0 text-zinc-500" />
         <p className="leading-relaxed">
-          Recording starts only after explicit participant consent and user click. Audio is processed locally with Faster-Whisper; text transcripts are sent to Google Gemini only when configured in <code>backend/.env</code>. Read the{" "}
+          Recording starts only after explicit participant consent and user click. Audio is uploaded securely to your BriefReady backend for Groq Whisper transcription (<code>GROQ_API_KEY</code>); text transcripts are sent to Google Gemini only when configured in <code>backend/.env</code>. Read the{" "}
           <Link to="/privacy" className="font-medium text-brand-700 hover:underline">
             Privacy Policy
           </Link>
