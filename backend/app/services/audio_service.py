@@ -28,6 +28,7 @@ from app.schemas.communication import (
 )
 from app.schemas.transcript import TranscriptSuggestionResponse
 from app.services import (
+    groq_transcription,
     whisper_bootstrap,
     whisper_service,
     workspace_service,
@@ -274,7 +275,7 @@ def create_audio_recording(
         status="queued" if auto_process else "uploaded",
         stage="queued_for_transcription" if auto_process else "awaiting_transcription",
         progress=5 if auto_process else 0,
-        stt_provider="faster-whisper",
+        stt_provider=(settings.stt_provider or "groq").strip().lower(),
     )
     db.add(rec)
     db.flush()
@@ -504,30 +505,80 @@ def _run_audio_worker(recording_id: int, run_gemini: bool = True) -> None:
             db.commit()
             return
 
-        if not settings.local_whisper_enabled or not whisper_service.is_faster_whisper_installed():
-            rec.status = "failed"
-            rec.stage = "whisper_unavailable"
-            rec.progress = 0
-            rec.error_message = (
-                "Local Faster-Whisper is unavailable in this environment. "
-                "Install faster-whisper (or enable LOCAL_WHISPER_ENABLED=true) and click Retry."
-            )
+        provider = (settings.stt_provider or "groq").strip().lower()
+        if provider == "groq":
+            if not groq_transcription.is_groq_configured():
+                rec.status = "failed"
+                rec.stage = "missing_api_key"
+                rec.progress = 0
+                rec.stt_provider = "groq"
+                rec.error_message = (
+                    "GROQ_API_KEY is not configured in backend/.env. "
+                    "Add your Groq API key to backend/.env and click Retry — your recording is safely saved."
+                )
+                rec.updated_at = utc_now()
+                db.commit()
+                return
+
+            rec.status = "processing"
+            rec.stage = "transcribing_groq"
+            rec.progress = 12
+            rec.stt_provider = "groq"
+            rec.error_message = None
             rec.updated_at = utc_now()
             db.commit()
-            return
+            db.close()
+            db = None
 
-        rec.status = "processing"
-        rec.stage = "loading_whisper_model"
-        rec.progress = 12
-        rec.error_message = None
-        rec.updated_at = utc_now()
-        db.commit()
-        channels = rec.channels
-        duration = rec.duration_seconds
-        db.close()
-        db = None
+            def _on_groq_progress(stage: str, pct: int, count: int) -> None:
+                _update_progress(
+                    recording_id,
+                    status="processing",
+                    stage=stage,
+                    progress=pct,
+                    utterance_count=count,
+                )
 
-        utterances = _transcribe_with_faster_whisper(rec_path, recording_id, channels, duration)
+            groq_result = groq_transcription.transcribe_audio_file(
+                rec_path,
+                context_label=f"audio:{recording_id}",
+                progress_cb=_on_groq_progress,
+                split_stereo=True,
+            )
+            utterances = groq_result.utterances
+            used_provider_label = f"Groq Whisper ({groq_result.model})"
+            used_provider_key = "groq"
+            detected_language = groq_result.detected_language
+        else:
+            if not settings.local_whisper_enabled or not whisper_service.is_faster_whisper_installed():
+                rec.status = "failed"
+                rec.stage = "whisper_unavailable"
+                rec.progress = 0
+                rec.stt_provider = "faster-whisper"
+                rec.error_message = (
+                    "Local Faster-Whisper is unavailable in this environment. "
+                    "Install faster-whisper (or switch STT_PROVIDER=groq) and click Retry."
+                )
+                rec.updated_at = utc_now()
+                db.commit()
+                return
+
+            rec.status = "processing"
+            rec.stage = "loading_whisper_model"
+            rec.progress = 12
+            rec.stt_provider = "faster-whisper"
+            rec.error_message = None
+            rec.updated_at = utc_now()
+            db.commit()
+            channels = rec.channels
+            duration = rec.duration_seconds
+            db.close()
+            db = None
+
+            utterances = _transcribe_with_faster_whisper(rec_path, recording_id, channels, duration)
+            used_provider_label = "Faster-Whisper"
+            used_provider_key = "faster-whisper"
+            detected_language = None
 
         db = SessionLocal()
         rec = db.get(AudioRecording, recording_id)
@@ -538,6 +589,7 @@ def _run_audio_worker(recording_id: int, run_gemini: bool = True) -> None:
             rec.status = "completed"
             rec.stage = "completed_no_speech"
             rec.progress = 100
+            rec.stt_provider = used_provider_key
             rec.utterance_count = 0
             rec.transcript_text = ""
             rec.transcript_segments_json = "[]"
@@ -549,6 +601,7 @@ def _run_audio_worker(recording_id: int, run_gemini: bool = True) -> None:
 
         rec.stage = "saving_transcript"
         rec.progress = 82
+        rec.stt_provider = used_provider_key
         lines = [f"[{u['timestamp_label']}] {u['speaker']}: {u['text']}" for u in utterances]
         speakers = list(dict.fromkeys(u["speaker"] for u in utterances))
         full_text = "\n".join(lines)
@@ -585,6 +638,7 @@ def _run_audio_worker(recording_id: int, run_gemini: bool = True) -> None:
         rec.speakers_json = json.dumps(speakers)
         rec.utterance_count = len(utterances)
         rec.updated_at = utc_now()
+        lang_suffix = f", language: {detected_language}" if detected_language else ""
         workspace_service.log_activity(
             db,
             workspace_id=rec.workspace_id,
@@ -593,7 +647,10 @@ def _run_audio_worker(recording_id: int, run_gemini: bool = True) -> None:
             entity_type="audio_recording",
             entity_id=rec.id,
             action="transcribed",
-            summary=f"Transcribed audio '{rec.title}' ({len(utterances)} segment(s)) with Faster-Whisper.",
+            summary=(
+                f"Transcribed audio '{rec.title}' ({len(utterances)} segment(s){lang_suffix}) "
+                f"with {used_provider_label}."
+            ),
         )
         db.commit()
 
@@ -630,16 +687,20 @@ def _run_audio_worker(recording_id: int, run_gemini: bool = True) -> None:
         rec.updated_at = utc_now()
         db.commit()
     except Exception as exc:
-        logger.exception("Audio processing failed for recording %s", recording_id)
+        logger.warning("Audio processing failed for recording %s: %s", recording_id, type(exc).__name__)
         if db is None:
             db = SessionLocal()
         try:
             rec = db.get(AudioRecording, recording_id)
             if rec:
                 rec.status = "failed"
-                rec.stage = "failed"
+                rec.stage = "missing_api_key" if isinstance(exc, groq_transcription.GroqConfigError) else "failed"
                 rec.progress = 0
-                rec.error_message = f"Transcription error: {exc}"
+                rec.error_message = (
+                    str(exc)
+                    if isinstance(exc, groq_transcription.GroqTranscriptionError)
+                    else f"Transcription error: {exc}"
+                )
                 rec.updated_at = utc_now()
                 db.commit()
         except Exception:

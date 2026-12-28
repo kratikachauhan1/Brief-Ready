@@ -57,7 +57,7 @@ def r3_env(tmp_path: Path, monkeypatch):
             db.close()
 
     # Isolate recordings storage and disable live Gemini network calls by default
-    monkeypatch.setattr(audio_service, "settings", replace(settings, recordings_dir=rec_dir))
+    monkeypatch.setattr(audio_service, "settings", replace(settings, stt_provider="faster-whisper", recordings_dir=rec_dir))
     monkeypatch.setattr(ai_extraction, "settings", replace(settings, gemini_api_key=""))
     app.dependency_overrides[get_db] = _override
     with TestClient(app) as tc:

@@ -270,6 +270,7 @@ def get_meeting_transcript_state(db: Session, meeting_id: int) -> MeetingTranscr
         max_minutes_per_meeting=settings.stt_max_minutes_per_meeting,
         estimated_usd_per_minute=0.0,
         faster_whisper_installed=whisper_service.is_faster_whisper_installed(),
+        detected_language=job.get("detected_language"),
         job_status=job.get("status", "idle"),
         job_stage=job.get("stage", "waiting"),
         job_progress=int(job.get("progress") or 0),

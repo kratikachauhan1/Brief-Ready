@@ -30,8 +30,8 @@ app = FastAPI(
     title=settings.app_name,
     version=settings.app_version,
     description=(
-        "BriefReady API — local-first client & project management, post-meeting "
-        "Faster-Whisper transcription, and evidence-backed Gemini transcript analysis."
+        "BriefReady API — client & project management, post-meeting "
+        "Groq Whisper transcription (with optional local Faster-Whisper), and evidence-backed Gemini transcript analysis."
     ),
     lifespan=lifespan,
 )

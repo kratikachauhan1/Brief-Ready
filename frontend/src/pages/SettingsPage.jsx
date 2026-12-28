@@ -158,6 +158,59 @@ export default function SettingsPage({ health, onRefreshHealth }) {
         </div>
       </section>
 
+      {/* Groq Audio Transcription Status */}
+      <section className="surface-card overflow-hidden">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-100 px-5 py-4">
+          <div className="flex items-center gap-2.5">
+            <Cpu className="h-4 w-4 text-zinc-500" />
+            <div>
+              <h2 className="text-sm font-semibold text-navy-900">Audio Transcription (Groq Whisper)</h2>
+              <p className="text-xs text-zinc-400">
+                Server-side post-call &amp; Meet recording transcription. API keys remain strictly on the backend.
+              </p>
+            </div>
+          </div>
+          <span
+            className={`rounded-md border px-2 py-0.5 text-[11px] font-medium ${
+              txConfig?.stt_provider === "groq"
+                ? txConfig.groq_configured
+                  ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                  : "border-amber-200 bg-amber-50 text-amber-800"
+                : "border-zinc-200 bg-zinc-50 text-zinc-600"
+            }`}
+          >
+            {txConfig?.stt_provider === "groq"
+              ? txConfig.groq_configured
+                ? "Groq Configured"
+                : "Key Missing"
+              : `Using ${txConfig?.stt_provider || "local"}`}
+          </span>
+        </div>
+
+        <div className="grid gap-4 p-5 text-xs sm:grid-cols-3">
+          <div>
+            <p className="text-zinc-400">Active Provider</p>
+            <p className="mt-0.5 font-mono font-medium text-navy-900">
+              {txConfig?.stt_provider || "groq"}
+            </p>
+          </div>
+          <div>
+            <p className="text-zinc-400">Model</p>
+            <p className="mt-0.5 font-mono font-medium text-navy-900">
+              {txConfig?.stt_provider === "groq"
+                ? txConfig?.groq_model || txConfig?.stt_model || "whisper-large-v3"
+                : txConfig?.stt_model || "small"}
+            </p>
+          </div>
+          <div>
+            <p className="text-zinc-400">Language / Auto-Chunk</p>
+            <p className="mt-0.5 font-medium text-navy-900">
+              {txConfig?.language || "auto"} · {txConfig?.groq_max_file_mb || 20} MB max/chunk
+            </p>
+          </div>
+        </div>
+      </section>
+
       {/* Local Faster-Whisper Model Bootstrap */}
       <section className="surface-card overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-100 px-5 py-4">
@@ -239,7 +292,7 @@ export default function SettingsPage({ health, onRefreshHealth }) {
               Gemini Analysis: {txConfig?.gemini_configured ? "Configured" : "Not configured"}
             </p>
             <p className="mt-1">
-              Audio capture and Faster-Whisper transcription run strictly locally. Transcript and requirement analysis use the external <strong>Google Gemini API</strong> (configured server-side via <code>GEMINI_API_KEY</code> in <code>backend/.env</code> locally or environment variables on Render). API keys are never sent to the browser. If unavailable, transcripts remain saved and can be re-analyzed later.
+              Audio transcription via <strong>Groq Whisper</strong> (<code>GROQ_API_KEY</code>) and transcript/requirement analysis via <strong>Google Gemini API</strong> (<code>GEMINI_API_KEY</code>) run strictly server-side from <code>backend/.env</code> (or host environment variables). API keys are never sent to the browser or Chrome extension. If unavailable, original recordings and transcripts remain saved safely for retry.
             </p>
           </div>
         </div>

@@ -6,8 +6,12 @@ const CONSENT_NOTICE =
 
 const STAGE_LABELS = {
   waiting: "Waiting",
-  uploading_wav: "Uploading recording to local backend...",
-  queued_for_transcription: "Queued for local Faster-Whisper",
+  uploading_wav: "Uploading recording to BriefReady backend...",
+  queued_for_transcription: "Queued for transcription",
+  splitting_audio: "Splitting large recording into safe chunks...",
+  transcribing_groq: "Transcribing audio with Groq Whisper...",
+  transcribing_chunk: "Transcribing audio chunk with Groq Whisper...",
+  merging_transcript: "Merging transcript segments...",
   loading_whisper_model: "Loading Faster-Whisper model locally...",
   transcribing_client_channel: "Transcribing Meet tab audio (Client)...",
   transcribing_mic_channel: "Transcribing your microphone (You)...",
@@ -15,6 +19,7 @@ const STAGE_LABELS = {
   running_gemini_analysis: "Extracting AI suggestions with Gemini...",
   completed: "Transcription complete",
   completed_no_speech: "Finished (no speech detected)",
+  missing_api_key: "Groq API key missing on backend",
   missing_dependency: "Faster-Whisper not installed",
   failed: "Processing failed",
 };
@@ -154,7 +159,7 @@ function resolveVisualState() {
       pillCls: "busy",
       bannerCls: "busy",
       title: "Transcription queued",
-      desc: "Saved safely on your backend. Starting local Faster-Whisper processing...",
+      desc: "Saved safely on your backend. Starting audio transcription...",
     };
   }
   if (p === "processing") {
@@ -164,7 +169,7 @@ function resolveVisualState() {
       pillCls: "busy",
       bannerCls: "busy",
       title: "Transcription processing",
-      desc: STAGE_LABELS[currentState?.jobStage] || "Processing audio locally with Faster-Whisper...",
+      desc: STAGE_LABELS[currentState?.jobStage] || "Transcribing meeting audio...",
     };
   }
   if (p === "completed") {

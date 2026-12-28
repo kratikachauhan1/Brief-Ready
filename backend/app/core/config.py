@@ -92,7 +92,36 @@ class Settings:
     google_redirect_uri: str = field(default_factory=_default_google_redirect_uri)
     local_whisper_enabled: bool = field(default_factory=_default_local_whisper_enabled)
     stt_provider: str = field(
-        default_factory=lambda: os.getenv("STT_PROVIDER", "faster-whisper").strip().lower()
+        default_factory=lambda: os.getenv("STT_PROVIDER", "groq").strip().lower()
+    )
+    groq_api_key: str = field(default_factory=lambda: os.getenv("GROQ_API_KEY", "").strip())
+    groq_whisper_model: str = field(
+        default_factory=lambda: os.getenv("GROQ_WHISPER_MODEL", "whisper-large-v3").strip()
+        or "whisper-large-v3"
+    )
+    groq_api_base_url: str = field(
+        default_factory=lambda: os.getenv("GROQ_API_BASE_URL", "https://api.groq.com/openai/v1")
+        .strip()
+        .rstrip("/")
+        or "https://api.groq.com/openai/v1"
+    )
+    groq_language: str = field(
+        default_factory=lambda: os.getenv("GROQ_LANGUAGE", "").strip()
+    )
+    groq_max_file_mb: float = field(
+        default_factory=lambda: float(os.getenv("GROQ_MAX_FILE_MB", "20"))
+    )
+    groq_chunk_seconds: int = field(
+        default_factory=lambda: int(os.getenv("GROQ_CHUNK_SECONDS", "600"))
+    )
+    groq_chunk_overlap_seconds: float = field(
+        default_factory=lambda: float(os.getenv("GROQ_CHUNK_OVERLAP_SECONDS", "2.0"))
+    )
+    groq_timeout_seconds: float = field(
+        default_factory=lambda: float(os.getenv("GROQ_TIMEOUT_SECONDS", "120"))
+    )
+    groq_max_retries: int = field(
+        default_factory=lambda: int(os.getenv("GROQ_MAX_RETRIES", "3"))
     )
     whisper_model: str = field(
         default_factory=lambda: os.getenv("WHISPER_MODEL", "small").strip()

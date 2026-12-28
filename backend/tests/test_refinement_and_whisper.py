@@ -62,7 +62,10 @@ def isolated_env(tmp_path: Path, monkeypatch):
         finally:
             db.close()
 
-    monkeypatch.setattr(whisper_service, "settings", replace(settings, recordings_dir=rec_dir, whisper_model_dir=model_dir))
+    from app.api.routes import live as live_routes
+
+    monkeypatch.setattr(whisper_service, "settings", replace(settings, stt_provider="faster-whisper", recordings_dir=rec_dir, whisper_model_dir=model_dir))
+    monkeypatch.setattr(live_routes, "settings", replace(settings, stt_provider="faster-whisper", local_whisper_enabled=True, recordings_dir=rec_dir, whisper_model_dir=model_dir))
     monkeypatch.setattr(whisper_bootstrap, "settings", replace(settings, whisper_model_dir=model_dir))
     monkeypatch.setattr(whisper_service, "SessionLocal", TestingSession)
     app.dependency_overrides[get_db] = _override

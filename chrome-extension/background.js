@@ -78,7 +78,7 @@ function updateBadge(phase) {
   } else if (phase === "queued" || phase === "processing") {
     chrome.action.setBadgeText({ text: "..." });
     chrome.action.setBadgeBackgroundColor({ color: "#2563eb" });
-    chrome.action.setTitle({ title: "BriefReady: Transcribing locally with Faster-Whisper" });
+    chrome.action.setTitle({ title: "BriefReady: Transcribing meeting audio" });
   } else if (phase === "completed") {
     chrome.action.setBadgeText({ text: "OK" });
     chrome.action.setBadgeBackgroundColor({ color: "#059669" });
@@ -272,7 +272,7 @@ async function pollTranscriptionStatusOnce() {
       stopJobPolling();
     } else if (data.status === "failed") {
       state.phase = "failed";
-      state.error = data.error || "Local Faster-Whisper transcription failed.";
+      state.error = data.error || "Transcription failed.";
       addEvent("failed", state.error);
       stopJobPolling();
     }
@@ -493,7 +493,7 @@ async function handleRetryTranscription() {
   state.jobStage = data.stage || "queued_for_transcription";
   state.jobProgress = Number(data.progress || 5);
   state.error = null;
-  addEvent("retry", "Retrying local Faster-Whisper transcription...");
+  addEvent("retry", "Retrying transcription...");
   updateBadge(state.phase);
   await persistState();
   startJobPolling();

@@ -42,14 +42,19 @@ const SUG_META = {
 
 const STAGE_LABEL = {
   waiting: "Ready for recording upload",
-  queued_for_transcription: "Queued for local Faster-Whisper",
+  queued_for_transcription: "Queued for transcription",
+  splitting_audio: "Splitting large recording into safe chunks...",
+  transcribing_groq: "Transcribing audio with Groq Whisper...",
+  transcribing_chunk: "Transcribing audio chunk with Groq Whisper...",
+  merging_transcript: "Merging transcript segments chronologically...",
   loading_whisper_model: "Loading local Faster-Whisper model...",
   transcribing_client_channel: "Transcribing Meet tab audio (Client)...",
   transcribing_mic_channel: "Transcribing microphone (You)...",
-  saving_transcript: "Saving transcript to SQLite...",
+  saving_transcript: "Saving transcript to BriefReady...",
   running_gemini_analysis: "Analyzing transcript with Gemini...",
   completed: "Completed",
   completed_no_speech: "Finished (no speech detected)",
+  missing_api_key: "Groq API key not configured",
   missing_dependency: "Faster-Whisper not installed",
   failed: "Processing failed",
 };
@@ -111,6 +116,8 @@ export default function MeetingDetailPage() {
                 job_stage: job.stage,
                 job_progress: job.progress,
                 job_error: job.error,
+                stt_provider: job.stt_provider || prev.stt_provider,
+                detected_language: job.detected_language || prev.detected_language,
                 source_id: job.source_id || prev.source_id,
               }
             : prev
@@ -150,7 +157,7 @@ export default function MeetingDetailPage() {
     setError("");
     try {
       await api.retryMeetingTranscription(meetingId, true);
-      setNotice("Queued Faster-Whisper transcription retry.");
+      setNotice("Queued transcription retry.");
       await loadData();
     } catch (err) {
       setError(err.message || "Retry failed.");
@@ -315,7 +322,12 @@ export default function MeetingDetailPage() {
           </div>
           <div>
             <p className="text-zinc-400">Engine</p>
-            <p className="mt-0.5 font-medium text-navy-900">Local Faster-Whisper</p>
+            <p className="mt-0.5 font-medium text-navy-900">
+              {txState?.stt_provider === "faster-whisper"
+                ? "Local Faster-Whisper"
+                : "Groq Whisper (whisper-large-v3)"}
+              {txState?.detected_language ? ` · ${txState.detected_language}` : ""}
+            </p>
           </div>
         </div>
       </section>
@@ -332,7 +344,7 @@ export default function MeetingDetailPage() {
               <p className="text-sm font-medium text-navy-900">
                 {jobStatus === "failed"
                   ? "Transcription failed"
-                  : STAGE_LABEL[txState?.job_stage] || "Processing locally with Faster-Whisper..."}
+                  : STAGE_LABEL[txState?.job_stage] || "Processing transcription..."}
               </p>
               {txState?.job_error && (
                 <p className="mt-1 text-xs text-rose-700">{txState.job_error}</p>

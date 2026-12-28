@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Upload
 from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.db.session import get_db
 from app.models.communication import AudioRecording
 from app.schemas.common import MessageResponse
@@ -33,8 +34,22 @@ async def upload_audio_recording(
     run_gemini: bool = Form(default=True),
     db: Session = Depends(get_db),
 ) -> AudioRecordingDetail:
-    """Upload a client audio recording, validate & store it securely, and queue Faster-Whisper transcription."""
-    raw_bytes = await file.read()
+    """Upload a client audio recording, validate & store it securely, and queue Whisper transcription."""
+    max_bytes = settings.max_recording_upload_mb * 1024 * 1024
+    chunks: list[bytes] = []
+    total = 0
+    while True:
+        chunk = await file.read(1024 * 1024)
+        if not chunk:
+            break
+        total += len(chunk)
+        chunks.append(chunk)
+        if total > max_bytes:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Audio file exceeds the {settings.max_recording_upload_mb} MB upload limit.",
+            )
+    raw_bytes = b"".join(chunks)
     try:
         detail, _is_dup = audio_service.create_audio_recording(
             db,

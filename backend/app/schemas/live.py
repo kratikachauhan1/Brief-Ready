@@ -9,9 +9,12 @@ from app.schemas.extraction import AnalysisResultSummary
 
 class TranscriptionConfigResponse(BaseModel):
     mode: str = "post_meeting"
-    stt_provider: str = "faster-whisper"
-    stt_model: str = "small"
+    stt_provider: str = "groq"
+    stt_model: str = "whisper-large-v3"
     stt_configured: bool = False
+    groq_configured: bool = False
+    groq_model: str = "whisper-large-v3"
+    groq_max_file_mb: float = 20.0
     faster_whisper_installed: bool = False
     whisper_device: str = "cpu"
     whisper_compute_type: str = "int8"
@@ -52,6 +55,9 @@ class ExtensionWhoamiResponse(BaseModel):
     workspace_name: str
     workspace_slug: str
     account_email: str
+    stt_provider: str = "groq"
+    stt_model: str = "whisper-large-v3"
+    groq_configured: bool = False
     faster_whisper_installed: bool
     whisper_model: str
     gemini_configured: bool
@@ -92,6 +98,9 @@ class RecordingUploadResponse(BaseModel):
     channels: Optional[int] = None
     sample_rate: Optional[int] = None
     duration_seconds: Optional[int] = None
+    stt_provider: str = "groq"
+    stt_configured: bool = False
+    detected_language: Optional[str] = None
     faster_whisper_installed: bool = False
     error: Optional[str] = None
     message: str = ""
@@ -110,6 +119,9 @@ class TranscriptionJobStatusResponse(BaseModel):
     duration_seconds: Optional[int] = None
     utterance_count: int = 0
     source_id: Optional[int] = None
+    stt_provider: Optional[str] = None
+    stt_configured: bool = False
+    detected_language: Optional[str] = None
     gemini_status: Optional[str] = None
     faster_whisper_installed: bool = False
     updated_at: Optional[str] = None
@@ -130,6 +142,7 @@ class MeetingTranscriptStateResponse(BaseModel):
     max_minutes_per_meeting: int = 120
     estimated_usd_per_minute: float = 0.0
     faster_whisper_installed: bool = False
+    detected_language: Optional[str] = None
     job_status: str = "idle"
     job_stage: str = "waiting"
     job_progress: int = 0

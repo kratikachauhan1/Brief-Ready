@@ -38,6 +38,7 @@ const TX_BADGE = {
 export default function MeetingsPage() {
   const [meetings, setMeetings] = useState([]);
   const [googleStatus, setGoogleStatus] = useState(null);
+  const [txConfig, setTxConfig] = useState(null);
   const [modelStatus, setModelStatus] = useState(null);
   const [devices, setDevices] = useState([]);
   const [pairingCode, setPairingCode] = useState(null);
@@ -53,14 +54,16 @@ export default function MeetingsPage() {
     setLoading(true);
     setError("");
     try {
-      const [mList, st, modelSt, devList] = await Promise.all([
+      const [mList, st, cfg, modelSt, devList] = await Promise.all([
         api.listMeetings(),
         api.getGoogleMeetStatus().catch(() => null),
+        api.getTranscriptionConfig().catch(() => null),
         api.getWhisperModelStatus().catch(() => null),
         api.listExtensionDevices().catch(() => []),
       ]);
       setMeetings(mList || []);
       setGoogleStatus(st);
+      setTxConfig(cfg);
       setModelStatus(modelSt);
       setDevices((devList || []).filter((d) => !d.revoked_at));
     } catch (err) {
@@ -179,36 +182,63 @@ export default function MeetingsPage() {
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="text-sm font-semibold text-navy-900">
-              Chrome Extension &amp; Local Transcription
+              Chrome Extension &amp; Audio Transcription
             </h2>
-            <span
-              className={`rounded-md border px-2 py-0.5 text-[11px] font-medium ${
-                modelStatus?.status === "ready"
-                  ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+            {txConfig?.stt_provider === "groq" ? (
+              <span
+                className={`rounded-md border px-2 py-0.5 text-[11px] font-medium ${
+                  txConfig.groq_configured
+                    ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                    : "border-amber-200 bg-amber-50 text-amber-800"
+                }`}
+              >
+                {txConfig.groq_configured
+                  ? `Groq ${txConfig.stt_model} ready`
+                  : "GROQ_API_KEY missing"}
+              </span>
+            ) : (
+              <span
+                className={`rounded-md border px-2 py-0.5 text-[11px] font-medium ${
+                  modelStatus?.status === "ready"
+                    ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                    : modelStatus?.faster_whisper_installed
+                    ? "border-zinc-200 bg-zinc-50 text-zinc-700"
+                    : "border-amber-200 bg-amber-50 text-amber-800"
+                }`}
+              >
+                {modelStatus?.status === "ready"
+                  ? `Whisper ${modelStatus.model_name} ready`
                   : modelStatus?.faster_whisper_installed
-                  ? "border-zinc-200 bg-zinc-50 text-zinc-700"
-                  : "border-amber-200 bg-amber-50 text-amber-800"
-              }`}
-            >
-              {modelStatus?.status === "ready"
-                ? `Whisper ${modelStatus.model_name} ready`
-                : modelStatus?.faster_whisper_installed
-                ? `Whisper ${modelStatus.model_name} (${modelStatus.status.replace(/_/g, " ")})`
-                : "Faster-Whisper not installed"}
-            </span>
+                  ? `Whisper ${modelStatus.model_name} (${modelStatus.status.replace(/_/g, " ")})`
+                  : "Faster-Whisper not installed"}
+              </span>
+            )}
           </div>
           <p className="text-xs text-zinc-500">
             Paired extensions: <strong className="text-zinc-700">{devices.length}</strong>
-            {" · "}Audio is transcribed locally after the meeting ends.
-            {modelStatus && modelStatus.status !== "ready" && (
-              <>
-                {" "}Manage model download in{" "}
-                <Link to="/settings" className="font-medium text-brand-700 hover:underline">
-                  Settings
-                </Link>
-                .
-              </>
-            )}
+            {" · "}
+            {txConfig?.stt_provider === "groq"
+              ? "Audio is transcribed post-meeting securely via backend Groq Whisper API."
+              : "Audio is transcribed locally after the meeting ends."}
+            {txConfig?.stt_provider === "groq"
+              ? !txConfig.groq_configured && (
+                  <>
+                    {" "}Check setup in{" "}
+                    <Link to="/settings" className="font-medium text-brand-700 hover:underline">
+                      Settings
+                    </Link>
+                    .
+                  </>
+                )
+              : modelStatus && modelStatus.status !== "ready" && (
+                  <>
+                    {" "}Manage model download in{" "}
+                    <Link to="/settings" className="font-medium text-brand-700 hover:underline">
+                      Settings
+                    </Link>
+                    .
+                  </>
+                )}
           </p>
           {devices.length > 0 && (
             <div className="flex flex-wrap gap-1.5 pt-1">

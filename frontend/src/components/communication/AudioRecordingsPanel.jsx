@@ -16,15 +16,21 @@ import { formatDateTime } from "../../utils/format";
 
 const STAGE_LABELS = {
   awaiting_transcription: "Ready to transcribe",
-  queued_for_transcription: "Queued for local Faster-Whisper...",
+  queued_for_transcription: "Queued for transcription...",
+  splitting_audio: "Splitting large recording into safe chunks...",
+  transcribing_groq: "Transcribing audio with Groq Whisper...",
+  transcribing_chunk: "Transcribing audio chunk with Groq Whisper...",
+  merging_transcript: "Merging transcript segments chronologically...",
   loading_whisper_model: "Loading Faster-Whisper model...",
   transcribing_audio: "Transcribing audio with timestamps...",
   transcribing_client_channel: "Transcribing client channel...",
+  transcribing_mic_channel: "Transcribing microphone channel...",
   saving_transcript: "Saving timestamped transcript...",
   extracting_intelligence: "Extracting intelligence with Gemini...",
   detecting_scope_changes: "Checking scope changes & conflicts...",
   completed: "Completed",
   completed_no_speech: "Finished (no speech detected)",
+  missing_api_key: "Groq API key not configured",
   whisper_unavailable: "Faster-Whisper unavailable",
   file_missing: "Audio file missing",
   failed: "Processing failed",
@@ -68,6 +74,16 @@ export default function AudioRecordingsPanel({
 
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [txConfig, setTxConfig] = useState(null);
+
+  useEffect(() => {
+    api.getTranscriptionConfig().then(setTxConfig).catch(() => {});
+  }, []);
+
+  const isGroq = (txConfig?.stt_provider || "groq") === "groq";
+  const engineLabel = isGroq
+    ? `Groq Whisper (${txConfig?.stt_model || "whisper-large-v3"})`
+    : "Local Faster-Whisper";
 
   useEffect(() => {
     if (projectId) setSelectedProjectId(String(projectId));
@@ -159,7 +175,7 @@ export default function AudioRecordingsPanel({
         created.duplicate
           ? `This exact audio file was already uploaded as "${created.title}". Showing the existing record.`
           : autoProcess
-          ? `Uploaded "${created.title}" and queued for Faster-Whisper transcription.`
+          ? `Uploaded "${created.title}" and queued for ${engineLabel} transcription.`
           : `Uploaded "${created.title}". Click Retry/Transcribe whenever you're ready.`
       );
     } catch (err) {
@@ -177,7 +193,7 @@ export default function AudioRecordingsPanel({
       const updated = await api.retryAudioRecording(id, true);
       setDetail(updated);
       await loadList();
-      setNotice("Re-queued recording for Faster-Whisper transcription.");
+      setNotice(`Re-queued recording for ${engineLabel} transcription.`);
     } catch (err) {
       setError(err.message || "Retry failed.");
     } finally {
@@ -231,11 +247,11 @@ export default function AudioRecordingsPanel({
           <div>
             <h3 className="text-sm font-semibold text-navy-900">Upload Audio Recording</h3>
             <p className="text-xs text-zinc-500">
-              Supports MP3, WAV, M4A, WEBM, OGG, FLAC, AAC, MP4. Transcribed locally with Faster-Whisper.
+              Supports MP3, WAV, M4A, WEBM, OGG, FLAC, AAC, MP4. Large files (&gt; 25 MB) are split automatically.
             </p>
           </div>
           <span className="rounded-md border border-zinc-200 bg-white px-2 py-0.5 text-[11px] font-medium text-zinc-600">
-            Local Faster-Whisper
+            {engineLabel}
           </span>
         </div>
 

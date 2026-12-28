@@ -21,13 +21,37 @@ from app.db.session import SessionLocal
 from app.models.live import TranscriptChunk
 from app.models.meeting import Meeting
 from app.models.source import Source
-from app.services import transcript_service, whisper_bootstrap, workspace_service
+from app.services import groq_transcription, transcript_service, whisper_bootstrap, workspace_service
 
 logger = logging.getLogger(__name__)
 
-_ALLOWED_AUDIO_EXTENSIONS = {".wav", ".mp3", ".m4a", ".webm", ".ogg", ".flac"}
+_ALLOWED_AUDIO_EXTENSIONS = {".wav", ".mp3", ".m4a", ".webm", ".ogg", ".flac", ".aac", ".mp4"}
 _job_lock = threading.RLock()
 _active_threads: Dict[int, threading.Thread] = {}
+
+
+def _validate_audio_magic_bytes(ext: str, header: bytes) -> bool:
+    """Lightweight binary signature validation to reject spoofed non-audio files."""
+    if len(header) < 12:
+        return False
+    stripped = header.lstrip().lower()
+    if stripped.startswith((b"<!doctype", b"<html", b"<script", b"<?php", b"#!/")):
+        return False
+    if ext == ".wav":
+        return header[:4] == b"RIFF" and header[8:12] == b"WAVE"
+    if ext == ".mp3":
+        return header[:3] == b"ID3" or (header[0] == 0xFF and (header[1] & 0xE0) == 0xE0)
+    if ext == ".flac":
+        return header[:4] == b"fLaC"
+    if ext == ".ogg":
+        return header[:4] == b"OggS"
+    if ext == ".webm":
+        return header[:4] == b"\x1a\x45\xdf\xa3"
+    if ext in {".m4a", ".mp4"}:
+        return header[4:8] == b"ftyp"
+    if ext == ".aac":
+        return header[0] == 0xFF and (header[1] & 0xF0) == 0xF0
+    return True
 
 
 def is_faster_whisper_installed() -> bool:
@@ -260,15 +284,20 @@ def save_uploaded_recording(
         )
     if len(content_bytes) < 64:
         raise ValueError("Uploaded audio file is empty or too short to transcribe.")
+    if not _validate_audio_magic_bytes(ext, content_bytes[:32]):
+        raise ValueError(
+            f"File content does not match a valid {ext.upper().lstrip('.')} audio file."
+        )
 
-    clean_upload_id = (client_upload_id or "").strip()[:120] or hashlib.sha256(content_bytes).hexdigest()[:24]
+    content_hash = hashlib.sha256(content_bytes).hexdigest()
+    clean_upload_id = (client_upload_id or "").strip()[:120] or content_hash[:24]
     existing_meta = read_job_meta(meeting.id)
-    if (
-        existing_meta.get("client_upload_id") == clean_upload_id
-        and existing_meta.get("status") in {"queued", "processing", "completed"}
-        and existing_meta.get("recording_filename")
-    ):
-        return existing_meta, True
+    is_active_or_done = existing_meta.get("status") in {"queued", "processing", "completed"}
+    if is_active_or_done and existing_meta.get("recording_filename"):
+        same_upload_id = existing_meta.get("client_upload_id") == clean_upload_id
+        same_content = bool(existing_meta.get("content_hash")) and existing_meta.get("content_hash") == content_hash
+        if same_upload_id or same_content:
+            return existing_meta, True
 
     safe_name = f"recording_{clean_upload_id[:16]}{ext}"
     dest = _meeting_dir(meeting.id) / safe_name
@@ -279,8 +308,9 @@ def save_uploaded_recording(
         channels, sample_rate, _sampwidth, wav_duration = inspect_wav_header(dest)
 
     final_duration = int(round(wav_duration or duration_seconds or 0)) or None
+    provider = (settings.stt_provider or "groq").strip().lower()
     meeting.transcription_status = "queued"
-    meeting.stt_provider = "faster-whisper"
+    meeting.stt_provider = provider
     if final_duration:
         meeting.duration_seconds = final_duration
     meeting.ended_at = utc_now()
@@ -295,12 +325,15 @@ def save_uploaded_recording(
             "stage": "queued_for_transcription",
             "error": None,
             "client_upload_id": clean_upload_id,
+            "content_hash": content_hash,
             "recording_filename": safe_name,
             "recording_size_bytes": len(content_bytes),
             "channels": channels,
             "sample_rate": sample_rate,
             "duration_seconds": final_duration,
             "utterance_count": 0,
+            "stt_provider": provider,
+            "detected_language": None,
             "gemini_status": "pending",
         },
     )
@@ -308,7 +341,7 @@ def save_uploaded_recording(
 
 
 def _run_transcription_worker(meeting_id: int, run_gemini: bool = True) -> None:
-    """Real post-meeting local Faster-Whisper transcription worker thread."""
+    """Post-meeting transcription worker supporting Groq Whisper (primary) and local Faster-Whisper."""
     meta = read_job_meta(meeting_id)
     rec_name = meta.get("recording_filename")
     if not rec_name:
@@ -326,10 +359,34 @@ def _run_transcription_worker(meeting_id: int, run_gemini: bool = True) -> None:
         )
         return
 
-    if not is_faster_whisper_installed():
+    provider = (settings.stt_provider or "groq").strip().lower()
+
+    if provider == "groq":
+        if not groq_transcription.is_groq_configured():
+            err_msg = (
+                "GROQ_API_KEY is not configured in backend/.env. "
+                "Add your Groq API key to backend/.env and click Retry Transcription. "
+                "Your recording is safely stored."
+            )
+            db = SessionLocal()
+            try:
+                m = db.get(Meeting, meeting_id)
+                if m:
+                    m.transcription_status = "failed"
+                    m.stt_provider = "groq"
+                    m.updated_at = utc_now()
+                    db.commit()
+            finally:
+                db.close()
+            write_job_meta(
+                meeting_id,
+                {"status": "failed", "progress": 0, "stage": "missing_api_key", "stt_provider": "groq", "error": err_msg},
+            )
+            return
+    elif not is_faster_whisper_installed():
         err_msg = (
             "Local Faster-Whisper is not installed in backend/.venv. "
-            "Install it with: pip install faster-whisper — then click Retry Transcription. "
+            "Install it with: pip install faster-whisper (or switch STT_PROVIDER=groq) — then click Retry Transcription. "
             "Your recording is safely stored locally."
         )
         db = SessionLocal()
@@ -337,13 +394,14 @@ def _run_transcription_worker(meeting_id: int, run_gemini: bool = True) -> None:
             m = db.get(Meeting, meeting_id)
             if m:
                 m.transcription_status = "failed"
+                m.stt_provider = "faster-whisper"
                 m.updated_at = utc_now()
                 db.commit()
         finally:
             db.close()
         write_job_meta(
             meeting_id,
-            {"status": "failed", "progress": 0, "stage": "missing_dependency", "error": err_msg},
+            {"status": "failed", "progress": 0, "stage": "missing_dependency", "stt_provider": "faster-whisper", "error": err_msg},
         )
         return
 
@@ -359,85 +417,131 @@ def _run_transcription_worker(meeting_id: int, run_gemini: bool = True) -> None:
             return
 
         meeting.transcription_status = "processing"
-        meeting.stt_provider = "faster-whisper"
+        meeting.stt_provider = provider
         meeting.updated_at = utc_now()
         db.commit()
 
-        write_job_meta(
-            meeting_id,
-            {"status": "processing", "progress": 10, "stage": "loading_whisper_model", "error": None},
-        )
-
-        # Ensure pinned model is cached locally in backend/models/whisper (downloads once if needed)
-        model_path = whisper_bootstrap.ensure_model_ready(verify_load=False)
-        device, compute_type = whisper_bootstrap.detect_compute_device(settings.whisper_device)
-
-        from faster_whisper import WhisperModel  # type: ignore[import-not-found]
-
-        model = WhisperModel(
-            str(model_path),
-            device=device,
-            compute_type=compute_type,
-        )
-
-        channels, _sr, sampwidth, duration = inspect_wav_header(rec_path)
-        targets: List[Tuple[int, str, Path]] = []
-        if rec_path.suffix.lower() == ".wav" and channels == 2 and sampwidth == 2:
-            temp_dir = Path(tempfile.mkdtemp(prefix=f"br_whisper_{meeting_id}_"))
-            ch0, ch1 = split_stereo_wav_to_mono(rec_path, temp_dir)
-            if _has_audio_energy(ch0):
-                targets.append((0, "Client", ch0))
-            if _has_audio_energy(ch1):
-                targets.append((1, "You (Freelancer)", ch1))
-        else:
-            targets.append((0, "Speaker", rec_path))
-
-        utterances: List[dict] = []
-        total_targets = max(1, len(targets))
-        for t_idx, (ch_num, speaker, audio_path) in enumerate(targets):
-            stage_label = f"transcribing_{'client_channel' if ch_num == 0 else 'mic_channel'}"
-            base_pct = 15 + int((t_idx / total_targets) * 65)
-            span_pct = int(65 / total_targets)
+        detected_language: Optional[str] = None
+        if provider == "groq":
             write_job_meta(
                 meeting_id,
-                {"status": "processing", "progress": base_pct, "stage": stage_label},
+                {
+                    "status": "processing",
+                    "progress": 10,
+                    "stage": "transcribing_groq",
+                    "stt_provider": "groq",
+                    "error": None,
+                },
             )
-            kwargs = {"vad_filter": True}
-            if settings.whisper_language:
-                kwargs["language"] = settings.whisper_language
 
-            audio_input, known_dur = decode_audio_to_float32(audio_path, sampling_rate=16000)
-
-            segments, info = model.transcribe(audio_input, **kwargs)
-            seg_duration = max(1.0, float(getattr(info, "duration", 0.0) or known_dur or duration or 1.0))
-
-            for seg in segments:
-                text = (seg.text or "").strip()
-                if not text:
-                    continue
-                start_ms = int(float(seg.start) * 1000)
-                end_ms = int(float(seg.end) * 1000)
-                utterances.append(
-                    {
-                        "channel": ch_num,
-                        "speaker": speaker,
-                        "text": text,
-                        "start_ms": start_ms,
-                        "end_ms": max(start_ms + 200, end_ms),
-                    }
-                )
-                frac = min(1.0, float(seg.end) / seg_duration)
+            def _on_progress(stage: str, pct: int, count: int) -> None:
                 write_job_meta(
                     meeting_id,
                     {
                         "status": "processing",
-                        "progress": min(82, base_pct + int(frac * span_pct)),
-                        "stage": stage_label,
-                        "utterance_count": len(utterances),
+                        "progress": pct,
+                        "stage": stage,
+                        "stt_provider": "groq",
+                        "utterance_count": count,
                     },
                 )
 
-        utterances.sort(key=lambda u: (u["start_ms"], u["channel"]))
+            groq_result = groq_transcription.transcribe_audio_file(
+                rec_path,
+                context_label=f"meeting:{meeting_id}",
+                progress_cb=_on_progress,
+                split_stereo=True,
+            )
+            utterances = groq_result.utterances
+            detected_language = groq_result.detected_language
+            provider_display = f"Groq Whisper ({groq_result.model})"
+            source_file_format = "groq-whisper"
+            source_title_suffix = "Groq Transcript"
+        else:
+            write_job_meta(
+                meeting_id,
+                {
+                    "status": "processing",
+                    "progress": 10,
+                    "stage": "loading_whisper_model",
+                    "stt_provider": "faster-whisper",
+                    "error": None,
+                },
+            )
+
+            # Ensure pinned model is cached locally in backend/models/whisper (downloads once if needed)
+            model_path = whisper_bootstrap.ensure_model_ready(verify_load=False)
+            device, compute_type = whisper_bootstrap.detect_compute_device(settings.whisper_device)
+
+            from faster_whisper import WhisperModel  # type: ignore[import-not-found]
+
+            model = WhisperModel(
+                str(model_path),
+                device=device,
+                compute_type=compute_type,
+            )
+
+            channels, _sr, sampwidth, duration = inspect_wav_header(rec_path)
+            targets: List[Tuple[int, str, Path]] = []
+            if rec_path.suffix.lower() == ".wav" and channels == 2 and sampwidth == 2:
+                temp_dir = Path(tempfile.mkdtemp(prefix=f"br_whisper_{meeting_id}_"))
+                ch0, ch1 = split_stereo_wav_to_mono(rec_path, temp_dir)
+                if _has_audio_energy(ch0):
+                    targets.append((0, "Client", ch0))
+                if _has_audio_energy(ch1):
+                    targets.append((1, "You (Freelancer)", ch1))
+            else:
+                targets.append((0, "Speaker", rec_path))
+
+            utterances = []
+            total_targets = max(1, len(targets))
+            for t_idx, (ch_num, speaker, audio_path) in enumerate(targets):
+                stage_label = f"transcribing_{'client_channel' if ch_num == 0 else 'mic_channel'}"
+                base_pct = 15 + int((t_idx / total_targets) * 65)
+                span_pct = int(65 / total_targets)
+                write_job_meta(
+                    meeting_id,
+                    {"status": "processing", "progress": base_pct, "stage": stage_label},
+                )
+                kwargs = {"vad_filter": True}
+                if settings.whisper_language:
+                    kwargs["language"] = settings.whisper_language
+
+                audio_input, known_dur = decode_audio_to_float32(audio_path, sampling_rate=16000)
+
+                segments, info = model.transcribe(audio_input, **kwargs)
+                seg_duration = max(1.0, float(getattr(info, "duration", 0.0) or known_dur or duration or 1.0))
+
+                for seg in segments:
+                    text = (seg.text or "").strip()
+                    if not text:
+                        continue
+                    start_ms = int(float(seg.start) * 1000)
+                    end_ms = int(float(seg.end) * 1000)
+                    utterances.append(
+                        {
+                            "channel": ch_num,
+                            "speaker": speaker,
+                            "text": text,
+                            "start_ms": start_ms,
+                            "end_ms": max(start_ms + 200, end_ms),
+                        }
+                    )
+                    frac = min(1.0, float(seg.end) / seg_duration)
+                    write_job_meta(
+                        meeting_id,
+                        {
+                            "status": "processing",
+                            "progress": min(82, base_pct + int(frac * span_pct)),
+                            "stage": stage_label,
+                            "utterance_count": len(utterances),
+                        },
+                    )
+
+            utterances.sort(key=lambda u: (u["start_ms"], u["channel"]))
+            provider_display = "Faster-Whisper"
+            source_file_format = "whisper"
+            source_title_suffix = "Faster-Whisper Transcript"
 
         # Persist real TranscriptChunk records cleanly
         db.execute(delete(TranscriptChunk).where(TranscriptChunk.meeting_id == meeting.id))
@@ -454,7 +558,7 @@ def _run_transcription_worker(meeting_id: int, run_gemini: bool = True) -> None:
                     end_ms=u["end_ms"],
                     is_final=True,
                     confidence=None,
-                    provider="faster-whisper",
+                    provider=provider,
                 )
             )
         db.commit()
@@ -470,6 +574,8 @@ def _run_transcription_worker(meeting_id: int, run_gemini: bool = True) -> None:
                     "status": "completed",
                     "progress": 100,
                     "stage": "completed_no_speech",
+                    "stt_provider": provider,
+                    "detected_language": detected_language,
                     "utterance_count": 0,
                     "gemini_status": "skipped",
                 },
@@ -497,16 +603,16 @@ def _run_transcription_worker(meeting_id: int, run_gemini: bool = True) -> None:
             source = Source(
                 project_id=meeting.project_id,
                 client_id=meeting.client_id,
-                title=f"{meeting.title} (Faster-Whisper Transcript)"[:200],
+                title=f"{meeting.title} ({source_title_suffix})"[:200],
                 source_type="manual_transcript",
                 participants=", ".join(speakers_seen)[:500],
                 raw_content=full_text,
                 original_content=full_text,
-                external_ref=f"whisper-meeting:{meeting.id}:{meta.get('client_upload_id', 'v1')}"[:500],
+                external_ref=f"{provider}-meeting:{meeting.id}:{meta.get('client_upload_id', 'v1')}"[:500],
                 meeting_title=meeting.title[:250],
                 meeting_date=meeting.start_time.date() if meeting.start_time else None,
                 meeting_ref=meeting.calendar_event_id or meeting.meeting_code or f"meeting-{meeting.id}",
-                file_format="whisper",
+                file_format=source_file_format,
                 content_hash=content_hash,
                 speakers_json=json.dumps(speakers_seen),
             )
@@ -514,6 +620,7 @@ def _run_transcription_worker(meeting_id: int, run_gemini: bool = True) -> None:
             db.flush()
             meeting.source_id = source.id
 
+        lang_suffix = f", language: {detected_language}" if detected_language else ""
         workspace_service.log_activity(
             db,
             workspace_id=meeting.workspace_id,
@@ -523,8 +630,8 @@ def _run_transcription_worker(meeting_id: int, run_gemini: bool = True) -> None:
             entity_id=meeting.id,
             action="transcript_completed",
             summary=(
-                f"Post-meeting Faster-Whisper transcribed '{meeting.title}' "
-                f"({len(utterances)} utterances)."
+                f"Post-meeting {provider_display} transcribed '{meeting.title}' "
+                f"({len(utterances)} utterances{lang_suffix})."
             ),
         )
         db.commit()
@@ -540,7 +647,7 @@ def _run_transcription_worker(meeting_id: int, run_gemini: bool = True) -> None:
                 analysis = transcript_service.extract_suggestions_for_source(db, source.id)
                 gemini_status = analysis.status if analysis else "skipped"
             except Exception as exc:
-                logger.warning("Gemini analysis failed for meeting %s: %s", meeting_id, exc)
+                logger.warning("Gemini analysis failed for meeting %s: %s", meeting_id, type(exc).__name__)
                 gemini_status = "failed"
 
         meeting.transcription_status = "completed"
@@ -555,13 +662,15 @@ def _run_transcription_worker(meeting_id: int, run_gemini: bool = True) -> None:
                 "progress": 100,
                 "stage": "completed",
                 "error": None,
+                "stt_provider": provider,
+                "detected_language": detected_language,
                 "utterance_count": len(utterances),
                 "gemini_status": gemini_status,
                 "source_id": source.id,
             },
         )
     except Exception as exc:
-        logger.exception("Faster-Whisper transcription failed for meeting %s", meeting_id)
+        logger.warning("Transcription failed for meeting %s: %s", meeting_id, type(exc).__name__)
         try:
             m = db.get(Meeting, meeting_id)
             if m:
@@ -570,13 +679,20 @@ def _run_transcription_worker(meeting_id: int, run_gemini: bool = True) -> None:
                 db.commit()
         except Exception:
             pass
+        stage = "missing_api_key" if isinstance(exc, groq_transcription.GroqConfigError) else "failed"
+        error_msg = (
+            str(exc)
+            if isinstance(exc, groq_transcription.GroqTranscriptionError)
+            else f"Transcription error: {exc}"
+        )
         write_job_meta(
             meeting_id,
             {
                 "status": "failed",
                 "progress": 0,
-                "stage": "failed",
-                "error": f"Transcription error: {exc}",
+                "stage": stage,
+                "stt_provider": provider,
+                "error": error_msg,
             },
         )
     finally:
