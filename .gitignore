@@ -62,3 +62,4 @@ backend/models/
 /models/
 *.bin
 *.onnx
+.neon

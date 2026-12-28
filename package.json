@@ -7,5 +7,9 @@
     "frontend:build": "npm --prefix frontend run build",
     "backend:dev": "powershell -ExecutionPolicy Bypass -Command \"cd backend; .\\.venv\\Scripts\\python.exe -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000\"",
     "backend:test": "powershell -ExecutionPolicy Bypass -Command \"cd backend; .\\.venv\\Scripts\\python.exe -m pytest -v\""
+  },
+  "dependencies": {
+    "@neon/config": "^1.20.0",
+    "@neon/env": "^2.2.1"
   }
 }
