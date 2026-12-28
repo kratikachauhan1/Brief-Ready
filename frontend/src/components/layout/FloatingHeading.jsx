@@ -1,9 +1,9 @@
 import { Menu } from "lucide-react";
 
-export default function FloatingHeading({ title, subtitle, onOpenMobileMenu }) {
+export default function FloatingHeading({ title, onOpenMobileMenu }) {
   return (
-    <div className="flex items-start gap-2.5">
-      {/* Mobile / tablet sidebar trigger */}
+    <div className="flex items-center gap-2.5">
+      {/* Mobile / tablet drawer trigger */}
       <button
         type="button"
         onClick={onOpenMobileMenu}
@@ -13,16 +13,11 @@ export default function FloatingHeading({ title, subtitle, onOpenMobileMenu }) {
         <Menu className="h-[18px] w-[18px]" />
       </button>
 
-      {/* Lightweight, fit-content floating heading pill */}
-      <div className="floating-pill w-fit max-w-full px-4 py-2">
-        <h1 className="text-[15px] font-semibold leading-tight tracking-tight text-navy-900">
+      {/* Lightweight, heading-only floating pill */}
+      <div className="floating-pill w-fit max-w-full px-3.5 py-2 sm:px-4">
+        <h1 className="truncate text-[13px] font-semibold uppercase tracking-[0.06em] leading-none text-navy-900">
           {title}
         </h1>
-        {subtitle && (
-          <p className="mt-0.5 text-[11.5px] leading-snug text-zinc-500">
-            {subtitle}
-          </p>
-        )}
       </div>
     </div>
   );

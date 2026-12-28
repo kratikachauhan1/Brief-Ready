@@ -21,7 +21,7 @@ import { PROJECTS_UPDATED_EVENT } from "../../utils/events";
 const PRIMARY_ITEMS = [
   { to: "/", label: "Home", icon: Home, end: true },
   { to: "/dashboard", label: "Dashboard", icon: LayoutGrid },
-  { to: "/meetings", label: "Meet", icon: Video, matchPaths: ["/meet", "/meetings", "/integrations/google-meet"] },
+  { to: "/meetings", label: "Meet", icon: Video, matchPaths: ["/meet", "/meetings"] },
 ];
 
 const SECONDARY_ITEMS = [
@@ -145,7 +145,25 @@ export default function Sidebar({
     };
   }, []);
 
+  // Prevent background page scroll while mobile drawer is open
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [mobileOpen]);
+
   const handleMouseEnter = () => {
+    // Only apply hover expansion on fine-pointer desktop devices (not touchscreens)
+    if (
+      typeof window !== "undefined" &&
+      window.matchMedia &&
+      !window.matchMedia("(hover: hover) and (pointer: fine)").matches
+    ) {
+      return;
+    }
     if (leaveTimerRef.current) {
       clearTimeout(leaveTimerRef.current);
       leaveTimerRef.current = null;
@@ -405,10 +423,10 @@ export default function Sidebar({
         onMouseEnter={handleMouseEnter}
         onMouseLeave={handleMouseLeave}
         style={{ width: isExpanded ? 252 : 64 }}
-        className={`fixed inset-y-0 left-0 z-40 hidden border-r bg-sidebar transition-[width,box-shadow,border-radius,border-color,background-color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] lg:flex lg:flex-col ${
+        className={`fixed inset-y-0 left-0 z-40 hidden border-r bg-sidebar shadow-panel transition-[width,box-shadow,border-radius,border-color,background-color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] lg:flex lg:flex-col ${
           isOverlayExpanded
-            ? "rounded-r-2xl border-zinc-300/80 shadow-panel"
-            : "rounded-none border-zinc-200/80 shadow-none"
+            ? "rounded-r-2xl border-zinc-300/80"
+            : "rounded-none border-zinc-200/80"
         }`}
       >
         {renderContent(isExpanded, false)}
@@ -425,7 +443,8 @@ export default function Sidebar({
 
       {/* Mobile / tablet slide-in drawer */}
       <aside
-        className={`fixed inset-y-0 left-0 z-50 flex w-[264px] flex-col rounded-r-2xl border-r border-zinc-200 bg-sidebar shadow-panel transition-transform duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] lg:hidden ${
+        aria-hidden={!mobileOpen}
+        className={`fixed inset-y-0 left-0 z-50 flex w-[min(280px,84vw)] flex-col rounded-r-2xl border-r border-zinc-200 bg-sidebar shadow-panel transition-transform duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] lg:hidden ${
           mobileOpen ? "translate-x-0" : "-translate-x-full"
         }`}
       >

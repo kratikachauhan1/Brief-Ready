@@ -67,7 +67,7 @@ export default function TasksPage() {
         <select
           value={projectFilter}
           onChange={(e) => setProjectFilter(e.target.value)}
-          className="form-input w-auto min-w-[200px] py-1.5 text-xs"
+          className="form-input w-full py-1.5 text-xs sm:w-auto sm:min-w-[200px]"
           aria-label="Filter tasks by project"
         >
           <option value="all">All projects</option>

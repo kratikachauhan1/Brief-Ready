@@ -1,8 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 
 const ThemeContext = createContext({
-  theme: "light",
-  isDark: false,
+  theme: "dark",
+  isDark: true,
   toggleTheme: () => {},
   setTheme: () => {},
 });
@@ -10,12 +10,12 @@ const ThemeContext = createContext({
 const STORAGE_KEY = "briefready_theme";
 
 function readInitialTheme() {
-  if (typeof window === "undefined") return "light";
+  if (typeof window === "undefined") return "dark";
   try {
     const saved = window.localStorage.getItem(STORAGE_KEY);
-    return saved === "dark" ? "dark" : "light";
+    return saved === "light" ? "light" : "dark";
   } catch {
-    return "light";
+    return "dark";
   }
 }
 

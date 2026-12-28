@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { CalendarClock, ExternalLink, Loader2, X } from "lucide-react";
+import { ExternalLink, Loader2, X } from "lucide-react";
 import { api } from "../../api/client";
 import AlertBanner from "../ui/AlertBanner";
 
@@ -132,18 +132,13 @@ export default function ScheduleMeetingModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-navy-950/50 p-4 backdrop-blur-[2px]">
-      <div className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-xl">
-        <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-600 text-white">
-              <CalendarClock className="h-4 w-4" />
-            </div>
-            <div>
-              <h3 className="text-base font-bold text-navy-900">Schedule Meeting</h3>
-              <p className="text-xs text-slate-500">
-                Creates a Google Calendar event with a live Google Meet link
-              </p>
-            </div>
+      <div className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl border border-zinc-200 bg-surface shadow-modal">
+        <div className="flex items-center justify-between border-b border-zinc-200/70 px-6 py-4">
+          <div>
+            <h3 className="text-base font-semibold text-navy-900">Schedule Meeting</h3>
+            <p className="text-xs text-zinc-500">
+              Creates a Google Calendar event with a live Google Meet link
+            </p>
           </div>
           <button
             type="button"

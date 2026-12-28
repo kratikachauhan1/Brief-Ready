@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   Activity,
   ArrowLeft,
@@ -61,6 +61,7 @@ export default function ProjectDetailPage() {
   const { projectId } = useParams();
   const location = useLocation();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
 
   const [project, setProject] = useState(null);
   const [clients, setClients] = useState([]);
@@ -72,8 +73,17 @@ export default function ProjectDetailPage() {
   const [activity, setActivity] = useState([]);
   const [intelOverview, setIntelOverview] = useState(null);
 
-  // Single flat section state — every freelancer tool is 1 click away (zero nested sub-tabs)
-  const [activeSection, setActiveSection] = useState("overview");
+  // Single flat section state — honors ?section= query param from Dashboard/Projects links
+  const [activeSection, setActiveSection] = useState(
+    () => searchParams.get("section") || "overview"
+  );
+
+  useEffect(() => {
+    const requested = searchParams.get("section");
+    if (requested) {
+      setActiveSection(requested);
+    }
+  }, [searchParams]);
   const [showAddForm, setShowAddForm] = useState(false);
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const [googleStatus, setGoogleStatus] = useState(null);

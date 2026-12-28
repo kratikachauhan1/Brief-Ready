@@ -80,6 +80,8 @@ export default {
         "card-hover": "var(--br-shadow-card-hover)",
         panel: "var(--br-shadow-panel)",
         floating: "var(--br-shadow-floating)",
+        input: "var(--br-shadow-input)",
+        modal: "var(--br-shadow-modal)",
       },
       keyframes: {
         "fade-up": {

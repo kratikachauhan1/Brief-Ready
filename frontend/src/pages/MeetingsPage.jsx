@@ -1,21 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
-  CalendarClock,
   Check,
-  Chrome,
   Copy,
-  ExternalLink,
-  FileAudio,
-  HelpCircle,
-  KeyRound,
-  Plus,
-  RefreshCw,
   Trash2,
-  Users,
-  Video,
 } from "lucide-react";
 import { api } from "../api/client";
+import GoogleWorkspaceCard from "../components/meetings/GoogleWorkspaceCard";
 import ScheduleMeetingModal from "../components/meetings/ScheduleMeetingModal";
 import AlertBanner from "../components/ui/AlertBanner";
 import EmptyState from "../components/ui/EmptyState";
@@ -46,7 +37,6 @@ export default function MeetingsPage() {
   const [modalOpen, setModalOpen] = useState(false);
   const [copiedId, setCopiedId] = useState(null);
   const [refreshingId, setRefreshingId] = useState(null);
-  const [reconnecting, setReconnecting] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
@@ -54,14 +44,12 @@ export default function MeetingsPage() {
     setLoading(true);
     setError("");
     try {
-      const [mList, st, cfg, devList] = await Promise.all([
+      const [mList, cfg, devList] = await Promise.all([
         api.listMeetings(),
-        api.getGoogleMeetStatus().catch(() => null),
         api.getTranscriptionConfig().catch(() => null),
         api.listExtensionDevices().catch(() => []),
       ]);
       setMeetings(mList || []);
-      setGoogleStatus(st);
       setTxConfig(cfg);
       setDevices((devList || []).filter((d) => !d.revoked_at));
     } catch (err) {
@@ -74,17 +62,6 @@ export default function MeetingsPage() {
   useEffect(() => {
     loadData();
   }, [loadData]);
-
-  async function handleReconnect() {
-    setReconnecting(true);
-    try {
-      const { auth_url } = await api.getGoogleMeetAuthUrl();
-      if (auth_url) window.location.href = auth_url;
-    } catch (err) {
-      setReconnecting(false);
-      setError(err.message || "Failed to start Google reconnect.");
-    }
-  }
 
   async function handleCopyLink(meeting) {
     if (!meeting.meet_link) return;
@@ -144,40 +121,19 @@ export default function MeetingsPage() {
 
   return (
     <div className="space-y-5">
-      {notice && <AlertBanner variant="success" message={notice} onDismiss={() => setNotice("")} />}
-      {error && <AlertBanner variant="error" message={error} onDismiss={() => setError("")} />}
-
-      {googleStatus?.needs_reconnect && (
-        <AlertBanner
-          variant="info"
-          title="Reconnect Google to enable Calendar Meet scheduling"
-          message="Your existing Google token is read-only. Reconnect once in Google Meet settings to grant calendar.events scope."
-        />
+      {notice && (
+        <AlertBanner variant="success" message={notice} onDismiss={() => setNotice("")} />
+      )}
+      {error && (
+        <AlertBanner variant="error" message={error} onDismiss={() => setError("")} />
       )}
 
-      {/* Subtle Meeting Intelligence Pipeline Overview */}
-      <div className="surface-card flex flex-wrap items-center justify-between gap-4 px-5 py-3.5 text-xs">
-        <div className="flex flex-wrap items-center gap-1.5 text-zinc-500">
-          {["Meeting", "Recording", "Transcript", "AI Analysis", "Review", "Approval", "Project Updates"].map(
-            (step, idx, arr) => (
-              <span key={step} className="inline-flex items-center gap-1.5">
-                <span className="font-medium text-zinc-700">{step}</span>
-                {idx < arr.length - 1 && <span className="text-zinc-300">→</span>}
-              </span>
-            )
-          )}
-        </div>
-        <Link
-          to="/help/extension"
-          className="inline-flex items-center gap-1 font-medium text-zinc-600 hover:text-navy-900"
-        >
-          <HelpCircle className="h-3.5 w-3.5" /> Extension setup
-        </Link>
-      </div>
+      {/* 1. Google Workspace Connection (migrated from old /integrations/google-meet page) */}
+      <GoogleWorkspaceCard onStatusChange={setGoogleStatus} />
 
-      {/* Extension Pairing & Transcription Readiness */}
-      <div className="surface-card flex flex-col gap-4 p-5 lg:flex-row lg:items-center lg:justify-between">
-        <div className="space-y-1">
+      {/* 2. Chrome Extension Access & Pairing */}
+      <section className="surface-card flex flex-col gap-4 p-4 sm:p-5 lg:flex-row lg:items-center lg:justify-between">
+        <div className="min-w-0 space-y-1">
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="text-sm font-semibold text-navy-900">
               Chrome Extension &amp; Audio Transcription
@@ -196,10 +152,10 @@ export default function MeetingsPage() {
           </div>
           <p className="text-xs text-zinc-500">
             Paired extensions: <strong className="text-zinc-700">{devices.length}</strong>
-            {" · "}Audio is transcribed post-meeting securely via backend Groq Whisper API.
+            {" · "}Audio transcribes post-meeting via backend Groq Whisper API.
             {txConfig && !txConfig.groq_configured && (
               <>
-                {" "}Check setup in{" "}
+                {" "}Check{" "}
                 <Link to="/settings" className="font-medium text-brand-700 hover:underline">
                   Settings
                 </Link>
@@ -212,7 +168,7 @@ export default function MeetingsPage() {
               {devices.map((d) => (
                 <span
                   key={d.id}
-                  className="inline-flex items-center gap-1.5 rounded-md border border-zinc-200 bg-zinc-50 px-2 py-0.5 text-[11px] text-zinc-700"
+                  className="inline-flex items-center gap-1.5 rounded-md border border-zinc-200 bg-surface-soft px-2 py-0.5 text-[11px] text-zinc-700"
                 >
                   {d.label} #{d.id}
                   <button
@@ -230,7 +186,7 @@ export default function MeetingsPage() {
 
         <div className="flex shrink-0 flex-wrap items-center gap-2">
           {pairingCode && (
-            <div className="rounded-md border border-zinc-200 bg-zinc-50 px-3 py-1.5 text-center">
+            <div className="rounded-lg border border-zinc-200 bg-surface-soft px-3 py-1.5 text-center">
               <p className="text-[10px] font-medium uppercase tracking-wide text-zinc-400">
                 Pairing Code
               </p>
@@ -239,82 +195,64 @@ export default function MeetingsPage() {
               </p>
             </div>
           )}
-          <div className="flex flex-wrap items-center gap-2">
-            <Link to="/help/extension" className="btn-secondary px-3 py-1.5 text-xs">
-              <Chrome className="h-3.5 w-3.5 text-zinc-500" />
-              Get Extension
-            </Link>
-            <button
-              type="button"
-              onClick={handleGeneratePairingCode}
-              className="btn-secondary px-3 py-1.5 text-xs"
-            >
-              <KeyRound className="h-3.5 w-3.5 text-zinc-500" />
-              Pair Extension
-            </button>
-          </div>
+          <Link to="/help/extension" className="btn-secondary px-3 py-1.5 text-xs">
+            Get Extension
+          </Link>
+          <button
+            type="button"
+            onClick={handleGeneratePairingCode}
+            className="btn-secondary px-3 py-1.5 text-xs"
+          >
+            Pair Extension
+          </button>
         </div>
-      </div>
+      </section>
 
-      {/* Header bar */}
+      {/* 3. Meetings List & Creation */}
       <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
         <h2 className="text-sm font-semibold text-navy-900">
           Meetings ({loading ? "…" : meetings.length})
         </h2>
-        <div className="flex flex-wrap items-center gap-2">
-          {googleStatus?.needs_reconnect && (
-            <button
-              type="button"
-              onClick={handleReconnect}
-              disabled={reconnecting}
-              className="btn-secondary px-3 py-1.5 text-xs"
-            >
-              Reconnect Google
-            </button>
-          )}
-          <Link to="/integrations/google-meet" className="btn-secondary px-3 py-1.5 text-xs">
-            <Video className="h-3.5 w-3.5 text-zinc-500" />
-            Import Transcript
-          </Link>
-          <button
-            type="button"
-            onClick={() => setModalOpen(true)}
-            className="btn-primary px-3 py-1.5 text-xs"
-          >
-            <Plus className="h-3.5 w-3.5" />
-            Schedule Meeting
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={() => setModalOpen(true)}
+          className="btn-primary px-3.5 py-1.5 text-xs"
+        >
+          Schedule Meeting
+        </button>
       </div>
 
       {loading ? (
         <div className="space-y-2.5">
           {[1, 2, 3].map((i) => (
-            <div key={i} className="h-20 animate-pulse rounded-lg bg-zinc-200/60" />
+            <div key={i} className="h-20 animate-pulse rounded-xl bg-zinc-200/60" />
           ))}
         </div>
       ) : meetings.length === 0 ? (
         <div className="surface-card p-6">
           <EmptyState
-            icon={CalendarClock}
             title="No meetings yet"
-            description="Schedule a Google Meet call linked to a client and project to record audio or attach transcripts."
+            description="Schedule a Google Meet call linked to a client and project."
             action={
-              <button type="button" onClick={() => setModalOpen(true)} className="btn-primary text-xs">
-                <Plus className="h-3.5 w-3.5" /> Schedule First Meeting
+              <button
+                type="button"
+                onClick={() => setModalOpen(true)}
+                className="btn-primary text-xs"
+              >
+                Schedule First Meeting
               </button>
             }
           />
         </div>
       ) : (
-        <div className="surface-card divide-y divide-zinc-100 overflow-hidden">
+        <div className="surface-card divide-y divide-zinc-200/60 overflow-hidden">
           {meetings.map((m) => {
             const stMeta = MEETING_STATUS_META[m.status] || MEETING_STATUS_META.scheduled;
             const txMeta = TX_BADGE[m.transcription_status] || TX_BADGE.not_started;
             return (
               <div
                 key={m.id}
-                className="flex flex-col justify-between gap-3 px-5 py-4 transition-colors hover:bg-zinc-50/60 sm:flex-row sm:items-center"
+                className="flex flex-col justify-between gap-3 px-4 py-4 transition-colors hover:bg-surface-soft/50 sm:flex-row sm:items-center sm:px-5"
               >
                 <div className="min-w-0 space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
@@ -331,8 +269,11 @@ export default function MeetingsPage() {
                       {txMeta.label}
                     </span>
                   </div>
-                  <div className="flex flex-wrap items-center gap-2.5 text-xs text-zinc-500">
-                    <Link to={`/projects/${m.project_id}`} className="font-medium text-zinc-700 hover:text-brand-700">
+                  <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-zinc-500">
+                    <Link
+                      to={`/projects/${m.project_id}`}
+                      className="font-medium text-zinc-700 hover:text-brand-700"
+                    >
                       {m.project_name}
                     </Link>
                     {m.client_id && (
@@ -348,9 +289,7 @@ export default function MeetingsPage() {
                     {m.attendees?.length > 0 && (
                       <>
                         <span className="text-zinc-300">·</span>
-                        <span className="inline-flex items-center gap-1">
-                          <Users className="h-3 w-3" /> {m.attendees.length}
-                        </span>
+                        <span>{m.attendees.length} attendees</span>
                       </>
                     )}
                   </div>
@@ -358,7 +297,6 @@ export default function MeetingsPage() {
 
                 <div className="flex shrink-0 flex-wrap items-center gap-1.5">
                   <Link to={`/meetings/${m.id}`} className="btn-secondary px-2.5 py-1.5 text-xs">
-                    <FileAudio className="h-3.5 w-3.5 text-zinc-500" />
                     Open
                   </Link>
                   {m.meet_link ? (
@@ -369,7 +307,6 @@ export default function MeetingsPage() {
                         rel="noreferrer"
                         className="btn-primary px-2.5 py-1.5 text-xs"
                       >
-                        <ExternalLink className="h-3.5 w-3.5" />
                         Join
                       </a>
                       <button
@@ -392,15 +329,14 @@ export default function MeetingsPage() {
                       disabled={refreshingId === m.id}
                       className="btn-secondary px-2.5 py-1.5 text-xs"
                     >
-                      <RefreshCw className={`h-3.5 w-3.5 ${refreshingId === m.id ? "animate-spin" : ""}`} />
-                      Refresh
+                      {refreshingId === m.id ? "Refreshing…" : "Refresh"}
                     </button>
                   ) : null}
 
                   <button
                     type="button"
                     onClick={() => handleDelete(m)}
-                    className="rounded-md border border-zinc-200 p-1.5 text-zinc-400 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600"
+                    className="rounded-lg border border-zinc-200 bg-surface-raised p-1.5 text-zinc-400 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600"
                     aria-label={`Delete ${m.title}`}
                   >
                     <Trash2 className="h-3.5 w-3.5" />
