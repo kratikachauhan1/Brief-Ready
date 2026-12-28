@@ -3,8 +3,8 @@
 // safe IndexedDB buffering, duplicate-safe upload to the BriefReady backend,
 // Groq Whisper transcription job status polling, and all 11 explicit recording lifecycle states.
 
-const DEFAULT_BACKEND_URL = "http://127.0.0.1:8000";
-const DEFAULT_FRONTEND_URL = "http://127.0.0.1:5173";
+const DEFAULT_BACKEND_URL = "https://brief-ready-8fgu.onrender.com";
+const DEFAULT_FRONTEND_URL = "https://brief-ready-8fgu.onrender.com";
 const OFFSCREEN_PATH = "offscreen.html";
 
 // 11 Explicit Extension UI States:
@@ -146,7 +146,13 @@ async function getConfig() {
 
 async function handlePairExtension(code, backendUrl, frontendUrl) {
   const base = (backendUrl || DEFAULT_BACKEND_URL).replace(/\/+$/, "");
-  const webBase = (frontendUrl || DEFAULT_FRONTEND_URL).replace(/\/+$/, "");
+  const rawWeb = (frontendUrl || "").replace(/\/+$/, "");
+  const webBase =
+    rawWeb && !(base.startsWith("https://") && /^http:\/\/(127\.0\.0\.1|localhost):5173$/i.test(rawWeb))
+      ? rawWeb
+      : base.startsWith("https://")
+      ? base
+      : DEFAULT_FRONTEND_URL;
   const resp = await fetch(`${base}/api/extension/pair`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -161,16 +167,16 @@ async function handlePairExtension(code, backendUrl, frontendUrl) {
     brBackendUrl: base,
     brFrontendUrl: webBase,
     brExtDeviceLabel: data.label,
-    brWorkspaceName: data.workspace_name || "Local Workspace",
-    brAccountEmail: data.account_email || "local@briefready.app",
+    brWorkspaceName: data.workspace_name || "BriefReady Workspace",
+    brAccountEmail: data.account_email || "",
   });
   return {
     paired: true,
     backendUrl: base,
     frontendUrl: webBase,
     deviceLabel: data.label,
-    workspaceName: data.workspace_name || "Local Workspace",
-    accountEmail: data.account_email || "local@briefready.app",
+    workspaceName: data.workspace_name || "BriefReady Workspace",
+    accountEmail: data.account_email || "",
   };
 }
 
@@ -305,7 +311,7 @@ async function handleStartCapture(msg) {
 
   const cfg = await getConfig();
   if (!cfg.extToken) {
-    throw new Error("Connect this extension to your local BriefReady backend first.");
+    throw new Error("Connect this extension to BriefReady first.");
   }
   const meetingId = msg.meetingId ? Number(msg.meetingId) : null;
   if (!meetingId) {
@@ -381,7 +387,7 @@ async function performUpload() {
   state.error = null;
   state.jobStage = "uploading_wav";
   state.jobProgress = 0;
-  addEvent("uploading", `Uploading ${(state.bytesRecorded / (1024 * 1024)).toFixed(2)} MB stereo WAV to local backend...`);
+  addEvent("uploading", `Uploading ${(state.bytesRecorded / (1024 * 1024)).toFixed(2)} MB stereo WAV to BriefReady...`);
   updateBadge("uploading");
   await persistState();
 
@@ -419,7 +425,7 @@ async function performUpload() {
     await closeOffscreenSafely();
     state.phase = "failed";
     state.hasPendingUpload = true;
-    state.error = `Upload failed: ${err.message || err}. Your recording is safely buffered in Chrome — click Retry Upload when the backend is running.`;
+    state.error = `Upload failed: ${err.message || err}. Your recording is safely buffered in Chrome — click Retry Upload to try again.`;
     addEvent("upload_failed", state.error);
     updateBadge("failed");
     await persistState();

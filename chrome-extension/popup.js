@@ -1,6 +1,10 @@
 // BriefReady v1.0.0 — Popup UI Controller
 // Implements all 11 honest visual states with zero fake recording or transcription progress.
 
+const RENDER_URL = "https://brief-ready-8fgu.onrender.com";
+const LOCAL_BACKEND_URL = "http://127.0.0.1:8000";
+const LOCAL_FRONTEND_URL = "http://127.0.0.1:5173";
+
 const CONSENT_NOTICE =
   "Hi all — I'm recording this meeting with BriefReady to transcribe it after our call and capture accurate requirements and action items. Please let me know if you prefer not to be recorded.";
 
@@ -33,6 +37,8 @@ const els = {
   settingsDrawer: document.getElementById("settings-drawer"),
   backendUrlInput: document.getElementById("backend-url-input"),
   frontendUrlInput: document.getElementById("frontend-url-input"),
+  presetRenderBtn: document.getElementById("preset-render-btn"),
+  presetLocalBtn: document.getElementById("preset-local-btn"),
   saveUrlsBtn: document.getElementById("save-urls-btn"),
   unpairBtn: document.getElementById("unpair-btn"),
   unpairedPanel: document.getElementById("unpaired-panel"),
@@ -78,8 +84,8 @@ const els = {
 let currentState = null;
 let pairingInfo = {
   paired: false,
-  backendUrl: "http://127.0.0.1:8000",
-  frontendUrl: "http://127.0.0.1:5173",
+  backendUrl: RENDER_URL,
+  frontendUrl: RENDER_URL,
   workspaceName: null,
   accountEmail: null,
 };
@@ -117,7 +123,7 @@ function resolveVisualState() {
       pillCls: "warn",
       bannerCls: "warn",
       title: "Not connected to BriefReady",
-      desc: "Generate a pairing code in your local BriefReady Meetings page to connect.",
+      desc: "Generate a pairing code in BriefReady → Meetings to connect.",
     };
   }
   if (p === "starting" || p === "recording") {
@@ -248,7 +254,9 @@ function render() {
   els.metersCard.classList.toggle("hidden", phase !== "recording" && phase !== "starting");
 
   if (paired) {
-    els.workspaceInfo.textContent = `${pairingInfo.workspaceName || "Local Workspace"} · ${pairingInfo.accountEmail || "local"}`;
+    els.workspaceInfo.textContent = pairingInfo.accountEmail
+      ? `${pairingInfo.workspaceName || "BriefReady"} · ${pairingInfo.accountEmail}`
+      : pairingInfo.workspaceName || "BriefReady Workspace";
   }
 
   const isBusy = ["starting", "recording", "recording_stopped", "uploading", "queued", "processing"].includes(phase);
@@ -287,7 +295,7 @@ function render() {
   els.tabMeter.style.width = `${rmsToPct(tab.rms || 0)}%`;
   els.tabDetectedPill.textContent = tab.detected ? "Audio OK" : "Waiting";
   els.tabDetectedPill.className = tab.detected ? "pill yes" : "pill";
-  els.tabStats.textContent = `RMS: ${(tab.rms || 0).toFixed(3)} · Peak: ${(tab.peak || 0).toFixed(3)}`;
+  els.tabStats.textContent = `RMS ${(tab.rms || 0).toFixed(3)} · Peak ${(tab.peak || 0).toFixed(3)}`;
   els.playbackPill.textContent = st.playbackPassThrough ? "Audible" : "Off";
   els.playbackPill.className = st.playbackPassThrough ? "pill yes" : "pill";
 
@@ -295,7 +303,7 @@ function render() {
   els.micMeter.style.width = `${rmsToPct(mic.rms || 0)}%`;
   els.micDetectedPill.textContent = mic.loopbackWarning ? "Loopback!" : mic.detected ? "Audio OK" : "Waiting";
   els.micDetectedPill.className = mic.loopbackWarning ? "pill warn" : mic.detected ? "pill yes" : "pill";
-  els.micStats.textContent = `RMS: ${(mic.rms || 0).toFixed(3)} · Peak: ${(mic.peak || 0).toFixed(3)}`;
+  els.micStats.textContent = `RMS ${(mic.rms || 0).toFixed(3)} · Peak ${(mic.peak || 0).toFixed(3)}`;
   els.micActiveSec.textContent = `${((mic.activeMs || 0) / 1000).toFixed(1)}s active`;
 }
 
@@ -339,6 +347,12 @@ async function loadMeetings() {
   render();
 }
 
+function syncPresetHighlight() {
+  const b = els.backendUrlInput.value.trim().replace(/\/+$/, "");
+  els.presetRenderBtn.classList.toggle("active", b === RENDER_URL);
+  els.presetLocalBtn.classList.toggle("active", b === LOCAL_BACKEND_URL || b === "http://localhost:8000");
+}
+
 async function fetchState() {
   const res = await chrome.runtime.sendMessage({ type: "GET_STATE" });
   if (res?.ok) {
@@ -346,8 +360,9 @@ async function fetchState() {
     if (res.pairing) {
       pairingInfo = res.pairing;
       if (!els.settingsDrawer.classList.contains("hidden")) return;
-      els.backendUrlInput.value = pairingInfo.backendUrl || "http://127.0.0.1:8000";
-      els.frontendUrlInput.value = pairingInfo.frontendUrl || "http://127.0.0.1:5173";
+      els.backendUrlInput.value = pairingInfo.backendUrl || RENDER_URL;
+      els.frontendUrlInput.value = pairingInfo.frontendUrl || RENDER_URL;
+      syncPresetHighlight();
     }
     render();
   }
@@ -357,10 +372,22 @@ async function fetchState() {
 
 els.toggleSettingsBtn.addEventListener("click", () => {
   els.settingsDrawer.classList.toggle("hidden");
+  syncPresetHighlight();
 });
 els.closeSettingsBtn.addEventListener("click", () => {
   els.settingsDrawer.classList.add("hidden");
 });
+els.presetRenderBtn.addEventListener("click", () => {
+  els.backendUrlInput.value = RENDER_URL;
+  els.frontendUrlInput.value = RENDER_URL;
+  syncPresetHighlight();
+});
+els.presetLocalBtn.addEventListener("click", () => {
+  els.backendUrlInput.value = LOCAL_BACKEND_URL;
+  els.frontendUrlInput.value = LOCAL_FRONTEND_URL;
+  syncPresetHighlight();
+});
+els.backendUrlInput.addEventListener("input", syncPresetHighlight);
 els.saveUrlsBtn.addEventListener("click", async () => {
   const backendUrl = els.backendUrlInput.value.trim().replace(/\/+$/, "");
   let frontendUrl = els.frontendUrlInput.value.trim().replace(/\/+$/, "");
@@ -483,18 +510,18 @@ els.resetBtn.addEventListener("click", async () => {
 });
 
 els.openAppBtn.addEventListener("click", () => {
-  const base = (pairingInfo.frontendUrl || "http://127.0.0.1:5173").replace(/\/+$/, "");
+  const base = (pairingInfo.frontendUrl || RENDER_URL).replace(/\/+$/, "");
   const path = currentState?.meetingId ? `/meetings/${currentState.meetingId}` : "/meetings";
   chrome.tabs.create({ url: `${base}${path}` });
 });
 
 els.openHelpBtn.addEventListener("click", () => {
-  const base = (pairingInfo.frontendUrl || "http://127.0.0.1:5173").replace(/\/+$/, "");
+  const base = (pairingInfo.frontendUrl || RENDER_URL).replace(/\/+$/, "");
   chrome.tabs.create({ url: `${base}/help/extension` });
 });
 
 els.openPrivacyBtn.addEventListener("click", () => {
-  const base = (pairingInfo.frontendUrl || "http://127.0.0.1:5173").replace(/\/+$/, "");
+  const base = (pairingInfo.frontendUrl || RENDER_URL).replace(/\/+$/, "");
   chrome.tabs.create({ url: `${base}/privacy` });
 });
 

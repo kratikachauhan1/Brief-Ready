@@ -8,66 +8,76 @@
   <body>
     <header class="br-header">
       <div class="br-brand">
-        <img src="icons/icon32.png" alt="BriefReady" class="br-logo" width="28" height="28" />
+        <img src="icons/icon32.png" alt="BriefReady" class="br-logo" width="26" height="26" />
         <div>
           <p class="brand-title">BriefReady</p>
-          <p class="brand-sub">Meeting Recorder · v1.0.0</p>
+          <p class="brand-sub">Meet Recorder</p>
         </div>
       </div>
       <div class="header-actions">
-        <span id="state-pill" class="state-pill">Loading...</span>
-        <button id="toggle-settings-btn" type="button" class="icon-btn" title="Settings" aria-label="Toggle settings">⚙</button>
+        <span id="state-pill" class="state-pill">Loading</span>
+        <button id="toggle-settings-btn" type="button" class="icon-btn" title="Connection settings" aria-label="Toggle settings">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="3"></circle>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+          </svg>
+        </button>
       </div>
     </header>
 
     <main class="br-main">
-      <!-- Prominent Visual State Banner (11 explicit states) -->
+      <!-- Status Banner (11 explicit states) -->
       <section id="status-banner" class="status-banner neutral">
         <div class="status-dot" id="status-dot"></div>
         <div class="status-copy">
-          <p id="status-title" class="status-title">Checking status...</p>
+          <p id="status-title" class="status-title">Checking status…</p>
           <p id="status-desc" class="status-desc">Connecting to your BriefReady workspace.</p>
         </div>
       </section>
 
       <div id="error-box" class="error-box" role="alert"></div>
 
-      <!-- Settings Drawer (hidden by default) -->
+      <!-- Settings Drawer -->
       <section id="settings-drawer" class="card hidden">
         <div class="row">
-          <span class="label">Connection Settings</span>
+          <span class="label">Connection</span>
           <button id="close-settings-btn" type="button" class="link-btn">Done</button>
         </div>
-        <div class="field">
-          <label for="backend-url-input" class="small">Backend URL (Render or Local)</label>
-          <input id="backend-url-input" type="url" class="input" placeholder="https://your-service.onrender.com" />
+        <div class="preset-row">
+          <button id="preset-render-btn" type="button" class="preset-btn">Render (Live)</button>
+          <button id="preset-local-btn" type="button" class="preset-btn">Localhost</button>
         </div>
         <div class="field">
-          <label for="frontend-url-input" class="small">BriefReady Web URL (optional — defaults to Backend URL on Render)</label>
-          <input id="frontend-url-input" type="url" class="input" placeholder="https://your-service.onrender.com" />
+          <label for="backend-url-input" class="small">Backend URL</label>
+          <input id="backend-url-input" type="url" class="input" placeholder="https://brief-ready-8fgu.onrender.com" />
         </div>
-        <div class="actions" style="margin-top: 8px;">
-          <button id="save-urls-btn" type="button" class="btn-secondary full">Save URLs</button>
-          <button id="unpair-btn" type="button" class="btn-ghost full hidden">Disconnect</button>
+        <div class="field">
+          <label for="frontend-url-input" class="small">Web App URL</label>
+          <input id="frontend-url-input" type="url" class="input" placeholder="https://brief-ready-8fgu.onrender.com" />
+        </div>
+        <div class="actions" style="margin-top: 10px;">
+          <button id="save-urls-btn" type="button" class="btn-primary full">Save</button>
+          <button id="unpair-btn" type="button" class="btn-ghost shrink hidden">Disconnect</button>
         </div>
       </section>
 
-      <!-- State 1: Not Connected / Pairing Card -->
+      <!-- Unpaired / Pairing Card -->
       <section id="unpaired-panel" class="card hidden">
         <div class="row">
-          <span class="label">Connect to BriefReady</span>
+          <span class="label">Pair Extension</span>
           <span class="pill warn">Not connected</span>
         </div>
-        <p class="small" style="margin: 6px 0 8px;">
-          Open <strong>BriefReady → Meetings</strong>, click <strong>Generate Pairing Code</strong>, and paste it below.
+        <p class="small" style="margin: 8px 0 10px;">
+          Open <strong>BriefReady → Meetings</strong>, generate a pairing code, and paste it below.
         </p>
         <div class="actions">
           <input
             id="pair-code-input"
             type="text"
             maxlength="12"
-            placeholder="6-CHAR CODE"
+            placeholder="CODE"
             class="input code-input"
+            autocomplete="off"
           />
           <button id="pair-btn" type="button" class="btn-primary shrink">Connect</button>
         </div>
@@ -76,28 +86,30 @@
       <!-- Connected Workspace & Meeting Association -->
       <section id="paired-panel" class="card hidden">
         <div class="row">
-          <div>
-            <span class="label">Connected Workspace</span>
+          <div class="min-w-0">
+            <span class="label">Workspace</span>
             <p id="workspace-info" class="meta-strong">—</p>
           </div>
           <span class="pill yes">Connected</span>
         </div>
+
         <div class="divider"></div>
+
         <div class="row">
-          <span class="label">Google Meet Detection</span>
+          <span class="label">Active Tab</span>
           <span id="meet-pill" class="pill">Checking</span>
         </div>
         <p id="tab-url" class="tab-url">—</p>
 
-        <div class="field" style="margin-top: 8px;">
-          <label for="meeting-select" class="label">Meeting &amp; Project Association</label>
+        <div class="field" style="margin-top: 10px;">
+          <label for="meeting-select" class="label">Meeting</label>
           <select id="meeting-select" class="input select">
-            <option value="">Select a scheduled meeting...</option>
+            <option value="">Select a meeting…</option>
           </select>
         </div>
 
-        <div class="row" style="margin-top: 8px;">
-          <span class="small" id="mic-perm-text">Mic: checking...</span>
+        <div class="row" style="margin-top: 10px;">
+          <span class="small" id="mic-perm-text">Mic: checking…</span>
           <button id="mic-perm-btn" type="button" class="btn-secondary xs">Mic Setup</button>
         </div>
       </section>
@@ -107,34 +119,34 @@
         <label class="consent-label">
           <input id="consent-checkbox" type="checkbox" />
           <span>
-            I have informed all participants and obtained consent to record this meeting for post-meeting transcription in BriefReady.
+            I have informed participants and obtained consent to record for post-meeting transcription in BriefReady.
           </span>
         </label>
-        <div class="row" style="margin-top: 7px;">
-          <span class="small">Share notice in Meet chat:</span>
+        <div class="row" style="margin-top: 9px;">
+          <span class="small">Meet chat notice</span>
           <button id="copy-consent-btn" type="button" class="btn-secondary xs">Copy Notice</button>
         </div>
       </section>
 
       <!-- Recording Controls & Progress -->
       <section id="controls-card" class="card hidden">
-        <div class="row" style="margin-bottom: 10px;">
+        <div class="row" style="margin-bottom: 12px;">
           <div>
-            <span class="label">Recording Time</span>
+            <span class="label">Duration</span>
             <div id="timer" class="timer">00:00</div>
           </div>
           <div style="text-align: right;">
-            <span class="label">Audio Size</span>
+            <span class="label">Size</span>
             <div id="size-text" class="size-text">0.00 MB</div>
           </div>
         </div>
 
         <div class="actions">
           <button id="start-btn" type="button" class="btn-primary full" disabled>
-            ● Start Recording
+            Start Recording
           </button>
           <button id="stop-btn" type="button" class="btn-danger full" disabled>
-            ■ Stop Recording
+            Stop
           </button>
         </div>
 
@@ -145,8 +157,8 @@
         </div>
 
         <div id="progress-wrap" class="progress-wrap hidden">
-          <div class="row" style="margin-bottom: 4px;">
-            <span id="progress-label" class="small">Preparing...</span>
+          <div class="row" style="margin-bottom: 5px;">
+            <span id="progress-label" class="small">Preparing…</span>
             <span id="progress-pct" class="mono small">0%</span>
           </div>
           <div class="progress-track">
@@ -155,30 +167,30 @@
         </div>
       </section>
 
-      <!-- Real Dual-Channel Audio Meters (Active during recording) -->
+      <!-- Real Dual-Channel Audio Meters -->
       <section id="meters-card" class="card hidden">
         <div class="row">
-          <span class="label">Meet Tab Audio · Client</span>
+          <span class="label">Client · Tab Audio</span>
           <span id="tab-detected-pill" class="pill">Waiting</span>
         </div>
         <div class="meter-wrap"><div id="tab-meter" class="meter-fill"></div></div>
-        <div class="row small" style="margin-top: 3px;">
-          <span id="tab-stats">RMS: 0.000</span>
+        <div class="row small mono-row" style="margin-top: 4px;">
+          <span id="tab-stats">RMS 0.000</span>
           <span id="playback-pill" class="pill">Playback</span>
         </div>
 
-        <div class="row" style="margin-top: 9px;">
-          <span class="label">Your Microphone · You</span>
+        <div class="row" style="margin-top: 11px;">
+          <span class="label">You · Microphone</span>
           <span id="mic-detected-pill" class="pill">Waiting</span>
         </div>
         <div class="meter-wrap"><div id="mic-meter" class="meter-fill mic"></div></div>
-        <div class="row small" style="margin-top: 3px;">
-          <span id="mic-stats">RMS: 0.000</span>
+        <div class="row small mono-row" style="margin-top: 4px;">
+          <span id="mic-stats">RMS 0.000</span>
           <span id="mic-active-sec">0.0s active</span>
         </div>
       </section>
 
-      <!-- Footer Links -->
+      <!-- Footer -->
       <footer class="br-footer">
         <button id="open-app-btn" type="button" class="btn-secondary xs">Open BriefReady</button>
         <div class="footer-links">
