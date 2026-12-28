@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowLeft, FolderPlus, Save } from "lucide-react";
 import { api } from "../api/client";
+import { notifyProjectsUpdated } from "../utils/events";
 import AlertBanner from "../components/ui/AlertBanner";
 import {
   PRIORITIES,
@@ -76,6 +77,7 @@ export default function CreateProjectPage() {
         banner = `Project saved. ${created.latest_analysis.message}`;
       }
 
+      notifyProjectsUpdated();
       navigate(`/projects/${created.id}`, {
         state: { banner },
       });

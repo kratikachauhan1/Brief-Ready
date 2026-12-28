@@ -54,6 +54,7 @@ import {
   PROJECT_STATUS_META,
   getSourceTypeLabel,
 } from "../constants/projectTypes";
+import { notifyProjectsUpdated } from "../utils/events";
 import { formatDate, formatDateTime } from "../utils/format";
 
 export default function ProjectDetailPage() {
@@ -158,6 +159,7 @@ export default function ProjectDetailPage() {
         currency: metaForm.currency || "USD",
         description: metaForm.description.trim() || null,
       });
+      notifyProjectsUpdated();
       setEditingMeta(false);
       setBanner("Project details updated.");
       await loadWorkspace();
@@ -228,6 +230,7 @@ export default function ProjectDetailPage() {
     setError("");
     try {
       await api.deleteProject(project.id);
+      notifyProjectsUpdated();
       navigate("/projects");
     } catch (err) {
       setError(err.message || "Failed to delete project.");
@@ -503,7 +506,7 @@ export default function ProjectDetailPage() {
       {/* Desktop 2-column layout: clean vertical section rail + main workspace content */}
       <div className="flex flex-col gap-5 lg:flex-row lg:items-start">
         <aside className="hidden w-52 shrink-0 lg:block">
-          <div className="surface-card sticky top-20 p-2">
+          <div className="surface-card sticky top-6 p-2">
             {sectionGroups.map((group, gIdx) => (
               <div key={group.label} className={gIdx > 0 ? "mt-3 border-t border-zinc-100 pt-3" : ""}>
                 <p className="mb-1 px-2.5 text-[10px] font-semibold uppercase tracking-wider text-zinc-400">

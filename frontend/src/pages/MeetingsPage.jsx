@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import {
   CalendarClock,
   Check,
+  Chrome,
   Copy,
   ExternalLink,
   FileAudio,
@@ -238,14 +239,20 @@ export default function MeetingsPage() {
               </p>
             </div>
           )}
-          <button
-            type="button"
-            onClick={handleGeneratePairingCode}
-            className="btn-secondary px-3 py-1.5 text-xs"
-          >
-            <KeyRound className="h-3.5 w-3.5 text-zinc-500" />
-            Pair Extension
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Link to="/help/extension" className="btn-secondary px-3 py-1.5 text-xs">
+              <Chrome className="h-3.5 w-3.5 text-zinc-500" />
+              Get Extension
+            </Link>
+            <button
+              type="button"
+              onClick={handleGeneratePairingCode}
+              className="btn-secondary px-3 py-1.5 text-xs"
+            >
+              <KeyRound className="h-3.5 w-3.5 text-zinc-500" />
+              Pair Extension
+            </button>
+          </div>
         </div>
       </div>
 

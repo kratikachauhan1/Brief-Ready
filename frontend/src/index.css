@@ -2,35 +2,154 @@
 @tailwind components;
 @tailwind utilities;
 
+/* =========================================================
+   BriefReady Semantic Theme Tokens
+   Default Light Theme: Warm Light Beige & Cream
+   Dark Theme: Deep Charcoal & Warm Stone
+   All colors use space-separated RGB channels so Tailwind
+   opacity modifiers (/50, /80, /95) work natively.
+   ========================================================= */
+
+:root,
+[data-theme="light"] {
+  color-scheme: light;
+
+  /* Core surfaces */
+  --br-canvas: 239 233 223;         /* #efe9df warm light beige */
+  --br-sidebar: 229 221 208;        /* #e5ddd0 slightly darker beige */
+  --br-surface: 247 243 235;        /* #f7f3eb soft cream */
+  --br-surface-soft: 235 228 216;   /* #ebe4d8 subtle tinted beige */
+  --br-surface-raised: 251 248 242; /* #fbf8f2 subtle off-white */
+
+  /* Warm neutral ramp (mapped to zinc/slate/navy) */
+  --br-n-50: 243 238 228;           /* #f3eee4 */
+  --br-n-100: 234 227 214;          /* #eae3d6 */
+  --br-n-200: 215 206 190;          /* #d7cebe muted beige border */
+  --br-n-300: 194 183 165;          /* #c2b7a5 stronger beige border */
+  --br-n-400: 140 130 116;          /* #8c8274 subtle warm grey-brown */
+  --br-n-500: 108 99 87;            /* #6c6357 secondary text */
+  --br-n-600: 84 76 66;             /* #544c42 */
+  --br-n-700: 63 57 49;             /* #3f3931 */
+  --br-n-800: 46 41 35;             /* #2e2923 */
+  --br-n-900: 36 33 28;             /* #24211c dark charcoal */
+  --br-n-950: 26 23 19;             /* #1a1713 */
+
+  --br-ink: 36 33 28;               /* #24211c primary text */
+  --br-ink-strong: 24 21 17;        /* #181511 */
+  --br-on-primary: 248 244 236;     /* #f8f4ec cream on dark button */
+
+  /* Restrained warm bronze-umber accent */
+  --br-accent-50: 244 238 229;
+  --br-accent-100: 233 221 203;
+  --br-accent-200: 212 193 166;
+  --br-accent-300: 185 158 122;
+  --br-accent-400: 158 128 89;
+  --br-accent-500: 134 105 68;
+  --br-accent-600: 112 86 55;       /* #705637 */
+  --br-accent-700: 92 70 44;        /* #5c462c */
+  --br-accent-800: 74 56 36;
+  --br-accent-900: 58 44 29;
+
+  /* Shadows */
+  --br-shadow-card: 0 1px 2px 0 rgba(36, 33, 28, 0.05), 0 0 0 1px rgba(36, 33, 28, 0.02);
+  --br-shadow-card-hover: 0 6px 18px -6px rgba(36, 33, 28, 0.1);
+  --br-shadow-panel: 0 16px 40px -12px rgba(26, 23, 19, 0.18), 0 4px 12px -4px rgba(26, 23, 19, 0.08);
+  --br-shadow-floating: 0 2px 10px -2px rgba(36, 33, 28, 0.07);
+
+  /* Scrollbars */
+  --br-scroll-track: transparent;
+  --br-scroll-thumb: rgba(130, 118, 102, 0.34);
+  --br-scroll-thumb-hover: rgba(100, 90, 76, 0.55);
+}
+
+[data-theme="dark"],
+.dark {
+  color-scheme: dark;
+
+  /* Deep charcoal & warm stone */
+  --br-canvas: 22 21 19;            /* #161513 deep charcoal */
+  --br-sidebar: 30 29 26;           /* #1e1d1a slightly lighter sidebar */
+  --br-surface: 37 35 32;           /* #252320 dark card */
+  --br-surface-soft: 28 27 24;      /* #1c1b18 */
+  --br-surface-raised: 44 42 38;    /* #2c2a26 elevated input/card */
+
+  /* Neutral ramp (light-to-dark inverted for dark UI compatibility) */
+  --br-n-50: 42 40 36;              /* subtle hover/chip bg */
+  --br-n-100: 50 47 42;             /* soft container */
+  --br-n-200: 66 62 56;             /* muted border */
+  --br-n-300: 84 79 71;             /* stronger border */
+  --br-n-400: 138 131 120;          /* subtle text */
+  --br-n-500: 168 161 149;          /* secondary text */
+  --br-n-600: 196 189 177;          /* body text */
+  --br-n-700: 218 212 201;
+  --br-n-800: 232 226 216;
+  --br-n-900: 240 235 226;          /* primary text */
+  --br-n-950: 248 244 236;
+
+  --br-ink: 239 234 225;            /* #efeae1 comfortable warm light text */
+  --br-ink-strong: 248 244 236;
+  --br-on-primary: 24 22 19;        /* #181613 dark text on cream button */
+
+  /* Restrained warm sand-bronze accent for dark theme */
+  --br-accent-50: 54 46 36;
+  --br-accent-100: 74 62 46;
+  --br-accent-200: 102 84 61;
+  --br-accent-300: 138 113 82;
+  --br-accent-400: 173 144 106;
+  --br-accent-500: 196 167 126;
+  --br-accent-600: 208 180 139;
+  --br-accent-700: 222 197 159;
+  --br-accent-800: 234 214 184;
+  --br-accent-900: 245 232 212;
+
+  /* Shadows */
+  --br-shadow-card: 0 1px 3px 0 rgba(0, 0, 0, 0.28);
+  --br-shadow-card-hover: 0 8px 24px -8px rgba(0, 0, 0, 0.45);
+  --br-shadow-panel: 0 20px 48px -12px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.04);
+  --br-shadow-floating: 0 4px 16px -4px rgba(0, 0, 0, 0.45);
+
+  /* Scrollbars */
+  --br-scroll-track: transparent;
+  --br-scroll-thumb: rgba(180, 172, 158, 0.24);
+  --br-scroll-thumb-hover: rgba(205, 198, 184, 0.42);
+}
+
 @layer base {
   html {
     font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
     scroll-behavior: smooth;
-    background-color: #e9ebef;
+    background-color: rgb(var(--br-canvas));
+    color: rgb(var(--br-ink));
+    overflow-x: hidden;
   }
 
   body {
     @apply bg-canvas text-navy-900;
+    transition: background-color 220ms ease, color 220ms ease;
+    overflow-x: hidden;
   }
 
-  /* Soften native scrollbars to match the muted matte theme */
+  /* Subtle themed scrollbars */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--br-scroll-thumb) var(--br-scroll-track);
+  }
   ::-webkit-scrollbar {
-    width: 8px;
-    height: 8px;
+    width: 7px;
+    height: 7px;
   }
   ::-webkit-scrollbar-track {
-    background: #e2e5ea;
+    background: var(--br-scroll-track);
   }
   ::-webkit-scrollbar-thumb {
-    background: #bcc2cc;
+    background: var(--br-scroll-thumb);
     border-radius: 999px;
   }
   ::-webkit-scrollbar-thumb:hover {
-    background: #9ca3b0;
+    background: var(--br-scroll-thumb-hover);
   }
 
-  /* Global smooth interaction feel on buttons, links, inputs */
   button,
   a {
     transition-property: color, background-color, border-color, box-shadow, transform, opacity;
@@ -45,52 +164,155 @@
 
 @layer components {
   .surface-card {
-    @apply rounded-lg border border-zinc-200 bg-surface shadow-card transition-all duration-200;
+    @apply rounded-xl border border-zinc-200 bg-surface shadow-card transition-all duration-200;
   }
 
   .btn-primary {
-    @apply inline-flex items-center justify-center gap-1.5 rounded-md bg-navy-900 px-3.5 py-2 text-sm font-medium text-[#f4f5f7] shadow-sm transition-all duration-200 hover:-translate-y-[1px] hover:bg-navy-700 hover:shadow active:translate-y-0 active:scale-[0.98] focus:outline-none focus:ring-2 focus:ring-navy-900/20 focus:ring-offset-1 focus:ring-offset-canvas disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-y-0;
+    background-color: rgb(var(--br-ink));
+    color: rgb(var(--br-on-primary));
+    @apply inline-flex items-center justify-center gap-1.5 rounded-lg px-3.5 py-2 text-sm font-medium shadow-sm transition-all duration-200 hover:-translate-y-[1px] hover:opacity-90 hover:shadow active:translate-y-0 active:scale-[0.98] focus:outline-none focus:ring-2 focus:ring-brand-400/30 focus:ring-offset-1 focus:ring-offset-canvas disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:translate-y-0;
   }
 
   .btn-navy {
-    @apply inline-flex items-center justify-center gap-1.5 rounded-md bg-navy-900 px-3.5 py-2 text-sm font-medium text-[#f4f5f7] shadow-sm transition-all duration-200 hover:-translate-y-[1px] hover:bg-navy-700 hover:shadow active:translate-y-0 active:scale-[0.98] focus:outline-none focus:ring-2 focus:ring-navy-900/20 focus:ring-offset-1 focus:ring-offset-canvas disabled:cursor-not-allowed disabled:opacity-50;
+    background-color: rgb(var(--br-ink));
+    color: rgb(var(--br-on-primary));
+    @apply inline-flex items-center justify-center gap-1.5 rounded-lg px-3.5 py-2 text-sm font-medium shadow-sm transition-all duration-200 hover:-translate-y-[1px] hover:opacity-90 hover:shadow active:translate-y-0 active:scale-[0.98] focus:outline-none focus:ring-2 focus:ring-brand-400/30 focus:ring-offset-1 focus:ring-offset-canvas disabled:cursor-not-allowed disabled:opacity-45;
   }
 
   .btn-secondary {
-    @apply inline-flex items-center justify-center gap-1.5 rounded-md border border-zinc-200 bg-surface-raised px-3.5 py-2 text-sm font-medium text-zinc-700 transition-all duration-200 hover:-translate-y-[1px] hover:border-zinc-300 hover:bg-zinc-100 active:translate-y-0 active:scale-[0.98] focus:outline-none focus:ring-2 focus:ring-zinc-300/60 disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex items-center justify-center gap-1.5 rounded-lg border border-zinc-200 bg-surface-raised px-3.5 py-2 text-sm font-medium text-zinc-700 transition-all duration-200 hover:-translate-y-[1px] hover:border-zinc-300 hover:bg-zinc-100 active:translate-y-0 active:scale-[0.98] focus:outline-none focus:ring-2 focus:ring-brand-300/40 disabled:cursor-not-allowed disabled:opacity-50;
   }
 
   .form-input {
-    @apply w-full rounded-md border border-zinc-200 bg-surface-raised px-3 py-2 text-sm text-navy-900 placeholder:text-zinc-400 transition-all duration-200 focus:border-brand-400 focus:bg-[#f9fafb] focus:outline-none focus:ring-2 focus:ring-brand-100;
+    @apply w-full rounded-lg border border-zinc-200 bg-surface-raised px-3 py-2 text-sm text-navy-900 placeholder:text-zinc-400 transition-all duration-200 focus:border-brand-400 focus:outline-none focus:ring-2 focus:ring-brand-200/50;
   }
 
   .form-label {
-    @apply mb-1.5 block text-xs font-medium text-zinc-700;
+    @apply mb-1.5 block text-xs font-medium text-zinc-600;
   }
 
-  /* Scroll-reveal animation utility */
-  .reveal {
-    opacity: 0;
-    transform: translateY(14px);
-    transition: opacity 520ms cubic-bezier(0.22, 1, 0.36, 1), transform 520ms cubic-bezier(0.22, 1, 0.36, 1);
+  .floating-pill {
+    @apply rounded-2xl border border-zinc-200/90 bg-surface/90 shadow-floating backdrop-blur-md;
   }
-  .reveal.is-visible {
-    opacity: 1;
-    transform: translateY(0);
-  }
+}
+
+/* Dark-mode safe overrides for semantic status badges & alert tints in existing sub-panels */
+[data-theme="dark"] .bg-emerald-50,
+[data-theme="dark"] .bg-emerald-50\/40,
+[data-theme="dark"] .bg-emerald-50\/60,
+[data-theme="dark"] .bg-emerald-50\/80 {
+  background-color: rgba(16, 185, 129, 0.14) !important;
+}
+[data-theme="dark"] .border-emerald-200 {
+  border-color: rgba(16, 185, 129, 0.32) !important;
+}
+[data-theme="dark"] .text-emerald-700,
+[data-theme="dark"] .text-emerald-800,
+[data-theme="dark"] .text-emerald-900 {
+  color: #86efac !important;
+}
+
+[data-theme="dark"] .bg-rose-50,
+[data-theme="dark"] .bg-rose-50\/40,
+[data-theme="dark"] .bg-rose-50\/60,
+[data-theme="dark"] .bg-rose-50\/80 {
+  background-color: rgba(244, 63, 94, 0.14) !important;
+}
+[data-theme="dark"] .border-rose-200 {
+  border-color: rgba(244, 63, 94, 0.32) !important;
+}
+[data-theme="dark"] .text-rose-600,
+[data-theme="dark"] .text-rose-700,
+[data-theme="dark"] .text-rose-800,
+[data-theme="dark"] .text-rose-900 {
+  color: #fda4af !important;
+}
+
+[data-theme="dark"] .bg-amber-50,
+[data-theme="dark"] .bg-amber-50\/40,
+[data-theme="dark"] .bg-amber-50\/60,
+[data-theme="dark"] .bg-amber-50\/80 {
+  background-color: rgba(245, 158, 11, 0.14) !important;
+}
+[data-theme="dark"] .border-amber-200 {
+  border-color: rgba(245, 158, 11, 0.32) !important;
+}
+[data-theme="dark"] .text-amber-700,
+[data-theme="dark"] .text-amber-800,
+[data-theme="dark"] .text-amber-900,
+[data-theme="dark"] .text-amber-950 {
+  color: #fcd34d !important;
+}
+
+[data-theme="dark"] .bg-sky-50,
+[data-theme="dark"] .bg-sky-50\/80 {
+  background-color: rgba(14, 165, 233, 0.14) !important;
+}
+[data-theme="dark"] .border-sky-200 {
+  border-color: rgba(14, 165, 233, 0.32) !important;
+}
+[data-theme="dark"] .text-sky-700,
+[data-theme="dark"] .text-sky-800,
+[data-theme="dark"] .text-sky-900,
+[data-theme="dark"] .text-sky-950 {
+  color: #7dd3fc !important;
+}
+
+[data-theme="dark"] .bg-indigo-50 {
+  background-color: rgba(99, 102, 241, 0.15) !important;
+}
+[data-theme="dark"] .border-indigo-200 {
+  border-color: rgba(99, 102, 241, 0.34) !important;
+}
+[data-theme="dark"] .text-indigo-700,
+[data-theme="dark"] .text-indigo-800 {
+  color: #a5b4fc !important;
+}
+
+/* Fix hardcoded dark headers inside existing pages (e.g. GoogleMeetPage gradient card) */
+[data-theme="dark"] .from-navy-900.to-navy-800 {
+  background-image: linear-gradient(to right, #23211d, #2d2a25) !important;
+  color: #efeae1 !important;
+}
+[data-theme="dark"] .from-navy-900.to-navy-800 .text-white {
+  color: #f4efe6 !important;
+}
+[data-theme="dark"] .from-navy-900.to-navy-800 .text-slate-300 {
+  color: #b8b0a2 !important;
+}
+[data-theme="dark"] .from-navy-900.to-navy-800 .bg-white\/10 {
+  background-color: rgba(244, 239, 230, 0.1) !important;
+}
+[data-theme="dark"] .from-navy-900.to-navy-800 .border-white\/20 {
+  border-color: rgba(244, 239, 230, 0.2) !important;
+}
+[data-theme="dark"] .from-navy-900.to-navy-800 .bg-brand-600 {
+  color: #181613 !important;
+}
+
+/* Keep crisp light text on saturated action buttons in dark mode */
+[data-theme="dark"] .bg-emerald-600.text-white,
+[data-theme="dark"] .bg-rose-600.text-white,
+[data-theme="dark"] .bg-amber-600.text-white,
+[data-theme="dark"] .bg-sky-600.text-white,
+[data-theme="dark"] .bg-indigo-600.text-white {
+  color: #faf7f2 !important;
+}
+
+[data-theme="light"] .from-navy-900.to-navy-800 {
+  background-image: linear-gradient(to right, #2e2a24, #3d372f) !important;
+  color: #f7f3eb !important;
 }
 
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
   }
-  .reveal,
   .animate-fade-up,
   .animate-fade-in {
     opacity: 1 !important;
     transform: none !important;
     animation: none !important;
-    transition: none !important;
   }
   button:active:not(:disabled) {
     transform: none !important;
