@@ -1,79 +1,143 @@
 # BriefReady
 
-**BriefReady** is a client & project intelligence workspace for freelancers and small agencies. It combines **client & project management**, **post-meeting Groq Whisper API transcription (`whisper-large-v3`)**, a consent-first **Chrome Manifest V3 Google Meet recorder**, optional **Google Gemini evidence-backed requirement extraction**, **human-in-the-loop brief review & PDF export**, and **Render Docker deployment**.
+**Turn client calls, audio recordings, and WhatsApp chats into clear, agreed project plans.**
+
+BriefReady is a smart, friendly workspace built for freelancers, consultants, and small agencies. Instead of typing notes by hand or scrolling through endless chats, just drop in your talk — BriefReady turns it into clean requirements, tasks, dates, questions, and a ready-to-share PDF brief.
+
+**Live Website:** [https://briefready.com.cv/](https://briefready.com.cv/)  
+Hosted on **Render** (Docker) with a **Neon.tech PostgreSQL** cloud database.
 
 ---
 
-## Key Features
+## Why People Use BriefReady
 
-- **Workspace & Project Management:** Manage clients, projects, tasks, deadlines, and meeting history with automatic starter data seeding on empty databases (`SEED_SAMPLE_DATA_ON_EMPTY`).
-- **Multiple Transcript Sources:**
-  - **Chrome Extension + Groq Whisper API:** Record Google Meet calls via the Manifest V3 extension (`chrome-extension/`), split stereo `.wav` channels (Client vs. You), and transcribe post-meeting securely through the backend using Groq's `whisper-large-v3` API (with automatic chunking for recordings > 25 MB).
-  - **Google Meet & Calendar OAuth 2.0:** Connect a Google Workspace account to view Calendar events with Meet links and import post-meeting transcripts.
-  - **Manual Conversation Input:** Paste emails, chat logs, or discovery call notes directly into any project.
-- **Evidence-Backed AI Requirement Extraction (Optional Gemini):** Extracts atomic requirements classified into `STATED`, `UNCLEAR`, `MISSING`, and `CONFLICT`, detects negations/exclusions/corrections, separates developer commitments from client requests, and verifies verbatim quotations against source text.
-- **Human Review, Checklists, Questions & PDF Briefs:**
-  - Group and edit requirements, resolve conflicts (preserving revision history), and approve individual items.
-  - Track project-type checklists (including the 15-field E-commerce checklist).
-  - Generate, edit, and copy client clarification questions for missing/unclear items.
-  - Build an editable Project Brief from human-approved scope, record final sign-off, and export to **PDF** (`fpdf2`).
-- **Single-URL Production Serving:** Root `Dockerfile` builds the React app and serves `frontend/dist` directly from FastAPI for Render or container deployments.
+When clients talk casually on calls or WhatsApp, important details get missed, dates clash, and extra work sneaks in. BriefReady fixes that in three simple rules:
+
+1. **Every point has proof** — linked to the client's exact words, who said it, and when.
+2. **Clear labels anyone can read** — every idea is sorted into:
+   - **STATED** — clearly said by the client
+   - **UNCLEAR** — mentioned, needs a bit more detail
+   - **MISSING** — important checklist item nobody talked about yet
+   - **CONFLICT** — two messages say different things
+3. **You are always the boss** — nothing changes your approved plan until you click **Approve**.
 
 ---
 
-## Architecture & Local URLs
+## What's Included (Finished Product)
 
-| Component | Stack | Local URL / Location |
-| --- | --- | --- |
-| **Web App** | React 18, Vite 6, Tailwind CSS, Lucide React | `http://127.0.0.1:5173` |
-| **Backend API** | FastAPI, SQLAlchemy 2.0, SQLite, `fpdf2` | `http://127.0.0.1:8000` (`http://127.0.0.1:8000/docs`) |
-| **Transcription** | Groq Whisper API (`whisper-large-v3`) | Backend-only integration with PyAV chunking for >25 MB files |
-| **Chrome Extension** | Manifest V3 (`chrome-extension/`) | Downloadable ZIP at `http://127.0.0.1:5173/help/extension` |
-| **AI Analysis (External)** | Google Gemini REST API | Optional — requires internet & `GEMINI_API_KEY` |
-| **Deployment** | Multi-stage `Dockerfile` + FastAPI static serving | See [docs/ONLINE_DEPLOYMENT.md](docs/ONLINE_DEPLOYMENT.md) |
+### 1. Audio Recording Upload & Intelligence
+- Upload call recordings straight into any project (**MP3, WAV, M4A, WebM, OGG, FLAC, AAC, MP4**).
+- Powered by **Groq Whisper (`whisper-large-v3`)** — turns voice into clear, labeled text.
+- **Handles big calls automatically:** files over 25 MB are split into safe pieces with zero lost words.
+- **Multilingual:** automatically understands English, Hindi, Hinglish, and more.
+- Pulls out requirements, decisions, deadlines, tasks, client promises, and your promises — with original audio playback and download saved right beside the notes.
 
-> **Privacy & Honesty Note:** Audio transcription runs strictly through your backend via the **Groq Whisper API** (`GROQ_API_KEY`) — no Deepgram, no local Whisper models, and no API keys in the frontend or Chrome extension. **Gemini transcript analysis** sends text transcripts (never raw audio) to Google when `GEMINI_API_KEY` is configured. If either API is unavailable or unconfigured, recordings and transcripts remain safely preserved for retry.
+### 2. WhatsApp Chat Import & Intelligence
+- Export any client chat from **Android or iPhone** as a `.txt` file and upload it *(text only; no media files)*.
+- **Preview before saving:** check sender names, dates, and message count first.
+- Handles multi-line messages and different date styles, and never imports the same chat twice.
+- Keeps every sender name and timestamp, and separates casual chat ideas from real agreed decisions.
+
+### 3. One Smart Timeline & Scope Guard
+- Brings **meetings, uploaded audio, WhatsApp chats, transcripts, and notes** into **one searchable project timeline**.
+- Compares new talks against your approved plan to catch **deadline clashes, extra features, and removed work**.
+- Shows the **old agreed line next to the new quote** so you never have to guess.
+- Choose **Approve**, **Edit & Approve**, **Keep Old**, or **Reject** — every decision is saved in an audit log.
+
+### 4. Redesigned Google Meet Chrome Extension (v1.0.0)
+- **No bots joining your call!** Record Google Meet right from Chrome with a fresh, modern popup design.
+- Pair safely with a **6-character code**, tick participant consent, and see a clear red **REC** badge.
+- Records **Client (Meet tab)** and **You (microphone)** on two separate tracks so speakers never mix up — and you still hear the call normally.
+- One-click switch between **Render (Live)** and **Localhost** right inside the popup settings.
+- Download the ready ZIP right from the **Get Extension** page inside BriefReady.
+
+### 5. Full Client & Project Workspace
+- **One Smart Home Box:** type notes, drop an audio file, or upload a WhatsApp `.txt` chat from one calm box with helpful looping prompts.
+- **Warm Light Beige & Dark Mode:** switch themes in one click (plus an optional gentle snowfall & snowman toggle on Home!).
+- **Clients, Projects, Tasks & Milestones:** live Dashboard, overdue task alerts, client feedback, promises register, resource links, and activity timeline.
+- **9 Ready Project Checklists:** Web App, Mobile App, SaaS Platform, AI/Data, E-commerce, API/Backend, Internal Tool, UI/UX Redesign, and Other.
+- **Client Questions & PDF Brief Export:** automatically builds clear questions to ask your client and exports a clean, signed-off **PDF brief**.
+- **Google Calendar & Meet Integration:** connect Google once to schedule calls, create Meet links automatically, and import finished Workspace transcripts.
+- **Never Saves Twice:** smart duplicate checks protect your audio files, WhatsApp chats, and transcripts.
 
 ---
 
-## Repository Structure
+## How It Works (5 Simple Steps)
+
+1. **Add a client talk** — paste notes, upload a `.txt`/`.docx`/`.vtt` file, upload call audio, import a WhatsApp `.txt` chat, or record Google Meet with the Chrome extension.
+2. **Turn voice into text** — Groq Whisper transcribes audio with timestamps and speaker labels.
+3. **Read with AI** — Google Gemini finds requirements, tasks, dates, decisions, promises, and open questions — and checks every quote against the real words.
+4. **Spot changes & clashes** — the Smart Timeline compares new talks against your approved plan.
+5. **You approve & export** — click Approve to update your tasks, checklist, questions, and clean PDF brief.
+
+---
+
+## Our Journey — How We Built It Better
+
+Along the way, we tested real calls and real cloud servers to pick the simplest, fastest tools:
+
+- **Voice to Text:** We first tried **Deepgram** (live streaming) → switched to **Faster-Whisper** (local laptop model) → and finally moved to **Groq Whisper API (`whisper-large-v3`)**. Now it runs smoothly on both Render cloud and laptops, handles huge files automatically, and understands English, Hindi, and Hinglish.
+- **Database:** Started with local SQLite only → added **Neon.tech Cloud PostgreSQL** for reliable live hosting while keeping SQLite available for quick local runs.
+- **Inputs:** Grew from pasted text notes → full support for **8 audio formats, WhatsApp `.txt` chats, transcript files, and our Google Meet Chrome extension**.
+- **Design:** Upgraded from starter screens → a calm **warm beige & dark charcoal product UI** with one smart Home drop box and a freshly redesigned extension popup.
+
+---
+
+## Tech Stack
+
+| Part | Tools Used |
+| --- | --- |
+| **Web App (Frontend)** | React 18, Vite 6, Tailwind CSS 3, React Router 7, Lucide Icons (15 pages) |
+| **Server (Backend)** | Python 3.11+, FastAPI, Uvicorn, Pydantic v2 (**115 API endpoints**) |
+| **Database** | **Neon.tech PostgreSQL** (`psycopg`) & SQLite, SQLAlchemy 2.0, Alembic (**29 tables**) |
+| **Voice to Text** | **Groq Whisper API** (`whisper-large-v3`) + **PyAV** chunking for large files |
+| **AI Reading** | **Google Gemini API** (`gemini-3.5-flash-lite`) — server-side only |
+| **Chrome Extension** | Manifest V3, two-track audio capture, IndexedDB backup, Render & Local presets |
+| **Google Integration** | Google OAuth 2.0, Google Calendar API v3, Google Meet REST API v2 |
+| **PDF & Hosting** | `fpdf2` PDF export, multi-stage **Dockerfile**, live on **Render** (`briefready.com.cv`) |
+
+---
+
+## Privacy & Safety First
+
+- **Your API keys stay hidden:** `GROQ_API_KEY`, `GEMINI_API_KEY`, and Google OAuth secrets live only on the server — never inside the browser or Chrome extension.
+- **Consent before recording:** the Chrome extension requires explicit consent confirmation and shows a red **REC** badge whenever recording is active.
+- **Human in the loop:** AI suggestions never change approved requirements or deadlines without your click.
+- **Safe re-analysis:** running AI again protects approved scope and records every change in history.
+
+---
+
+## Project Structure
 
 ```text
 Brief-Ready/
-├── backend/
+├── backend/                  # FastAPI backend (115 endpoints, 29 DB tables, 68 tests)
 │   ├── app/
-│   │   ├── api/routes/       # clients, dashboard, google_meet, health, live, meetings, pm, projects, review, transcripts
-│   │   ├── core/             # Environment configuration (config.py)
-│   │   ├── db/               # SQLAlchemy Base, engine, session, migrations
-│   │   ├── models/           # SQLite ORM models (projects, clients, meetings, live, requirements, evidence, briefs, etc.)
-│   │   ├── schemas/          # Pydantic request/response schemas
-│   │   └── services/         # AI extraction, Groq transcription, meeting audio, Google Meet/Calendar, review & PDF export
-│   ├── tests/                # Pytest integration & evaluation suite
-│   ├── .env.example
-│   └── requirements.txt
-├── frontend/
-│   ├── src/
-│   │   ├── api/              # Backend API client
-│   │   ├── components/       # Layout, UI, and project/review panels
-│   │   └── pages/            # Home, Overview, Clients, Projects, Tasks, Meetings, Google Meet, Extension Guide, Privacy, Settings
-│   ├── .env.example
-│   └── package.json
-├── chrome-extension/         # Manifest V3 Google Meet recorder
-├── docs/
-│   ├── ONLINE_DEPLOYMENT.md  # Render Docker deployment & persistent disk guide
-│   └── WEB_STORE_READINESS.md
-├── scripts/                  # seed_sample_data.py, build_extension_zip.py
-├── Dockerfile                # Multi-stage Node + Python production build
-├── .dockerignore
-├── setup.bat / setup.ps1     # Automated Windows setup
-└── start-dev.bat / .ps1      # Launch backend & frontend together
+│   │   ├── api/routes/       # Audio, WhatsApp, timeline, intelligence, projects, clients, meetings, Google Meet, review
+│   │   ├── core/             # Environment config
+│   │   ├── db/               # SQLAlchemy setup (Neon PostgreSQL / SQLite)
+│   │   ├── models/           # Database models
+│   │   ├── schemas/          # Request & response validation
+│   │   └── services/         # Groq Whisper, WhatsApp parser, timeline, scope guard, Gemini AI, PDF export
+│   ├── alembic/              # Database migrations
+│   └── tests/                # 68 automated pytest checks
+├── frontend/                 # React + Vite + Tailwind web app (warm beige & dark themes)
+│   └── src/
+│       ├── api/              # Clean API client
+│       ├── components/       # Audio, WhatsApp, Timeline, Scope Conflicts, Tasks, Brief, Layout & Winter theme
+│       └── pages/            # Home, Dashboard, Meet, Projects, Tasks, Clients, Extension Guide, Settings & more
+├── chrome-extension/         # Redesigned Manifest V3 Google Meet recorder (v1.0.0)
+├── scripts/                  # Sample data seeding & extension ZIP builder
+├── Dockerfile                # Builds frontend + backend into one app for Render
+├── setup.bat / setup.ps1     # One-command Windows setup
+└── start-dev.bat / .ps1      # Starts backend and frontend together
 ```
 
 ---
 
-## Local Setup (Windows)
+## Run BriefReady on Your Computer
 
-### Option A: Automated One-Command Setup (Recommended)
+### Quick Start (Windows)
 
 ```powershell
 git clone https://github.com/kratikachauhan1/Brief-Ready.git
@@ -81,125 +145,69 @@ cd Brief-Ready
 .\setup.bat
 ```
 
-`setup.bat` (running `setup.ps1`) automatically:
-1. Creates `backend\.venv` and installs all backend dependencies (FastAPI, SQLAlchemy, PyAV, NumPy, `fpdf2`).
-2. Copies `backend\.env.example` → `backend\.env` and `frontend\.env.example` → `frontend\.env` *(only if missing — never overwrites existing `.env` files)*.
-3. Installs frontend `node_modules`.
-4. Initializes SQLite and safely seeds starter agency records **only if the database is empty** (`--if-empty`).
+1. Open `backend/.env` and add your keys (`GROQ_API_KEY`, plus optional `GEMINI_API_KEY` and Google OAuth keys).
+2. Run both the server and web app together:
 
-Add your `GROQ_API_KEY` to `backend\.env` to enable audio transcription.
-
-Start both servers together:
 ```powershell
 .\start-dev.bat
 ```
 
-### Option B: Manual Step-by-Step Setup
+3. Open **`http://127.0.0.1:5173`** in your browser. *(API docs live at `http://127.0.0.1:8000/docs`.)*
 
-```powershell
-# 1. Backend
-cd backend
-python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-Copy-Item .env.example .env
-
-# 2. Frontend
-cd ..\frontend
-npm.cmd install
-Copy-Item .env.example .env
-
-# 3. Initialize DB (seeds starter clients/projects ONLY if empty)
-cd ..
-.\backend\.venv\Scripts\python.exe scripts\seed_sample_data.py --if-empty
-
-# 4. Run backend (Terminal 1)
-cd backend
-.\.venv\Scripts\python.exe -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
-
-# 5. Run frontend (Terminal 2)
-cd frontend
-npm.cmd run dev
-```
+On first launch, BriefReady automatically sets up the database and adds friendly starter data if the workspace is empty.
 
 ---
 
-## Audio Transcription (Groq Whisper API)
+## Key Environment Variables
 
-- **Single provider:** Groq Whisper API (`whisper-large-v3`), called strictly from the FastAPI backend (`backend/app/services/groq_transcription.py`).
-- **No local models or Deepgram:** No model weights are downloaded or cached on disk, and no `faster-whisper`/`ctranslate2`/Deepgram packages are installed.
-- **Large recordings (> 25 MB):** Automatically streamed, resampled to 16 kHz mono, and split into overlapping MP3 chunks via **PyAV** (`av`, embedded FFmpeg libraries) with boundary deduplication and temporary file cleanup.
-- **Multilingual support:** Auto-detects English, Hindi, Hinglish, and other languages supported by `whisper-large-v3` (leave `GROQ_LANGUAGE=` blank).
-- **Stereo Meet separation:** Extension `.wav` recordings are split into Channel 0 (Client) and Channel 1 (You) using Python's stdlib `wave` module.
+Copy `backend/.env.example` to `backend/.env` (never commit `.env` files to Git):
 
----
-
-## Chrome Extension Setup
-
-1. Open `http://127.0.0.1:5173/help/extension` and click **Download ZIP** (or load `chrome-extension/` directly).
-2. Extract the ZIP so `manifest.json` sits directly inside the extracted folder.
-3. Open `chrome://extensions`, enable **Developer mode**, click **Load unpacked**, and select that folder.
-4. Pin **BriefReady** to your Chrome toolbar.
-5. In BriefReady, open **Meetings → Pair Extension**, generate a 6-character code, and connect inside the popup.
-6. Click **Mic Setup** once to grant microphone permission and select your physical microphone.
-
-To rebuild the release ZIP and SHA-256 checksum:
-```powershell
-.\backend\.venv\Scripts\python.exe scripts\build_extension_zip.py
-```
-
----
-
-## Environment Variables
-
-Never commit `.env`, `*.db`, `*.bak`, or `backend/recordings/`.
-
-| Variable | Default / Required | Purpose |
+| Variable | Needed? | What It Does |
 | --- | --- | --- |
-| `DATABASE_URL` | `sqlite:///./briefready.db` | SQLite database path |
-| `FRONTEND_URL` | `http://127.0.0.1:5173` | Frontend URL for OAuth redirects and links |
-| `SEED_SAMPLE_DATA_ON_EMPTY` | `true` | Seeds starter clients/projects only when DB is empty |
-| `GROQ_API_KEY` | Required for transcription | Groq API key (server-side only; never exposed to browser or extension) |
-| `GROQ_WHISPER_MODEL` | `whisper-large-v3` | Groq Whisper model ID |
-| `GROQ_LANGUAGE` | Blank (auto-detect) | Optional ISO language code; leave blank for English/Hindi/Hinglish |
-| `GROQ_MAX_FILE_MB` | `20` | Safe upload limit per chunk (below Groq's 25 MB limit) |
-| `GROQ_CHUNK_SECONDS` | `600` | Target chunk duration for large recordings |
-| `GROQ_CHUNK_OVERLAP_SECONDS` | `2.0` | Overlap window to avoid losing words at chunk boundaries |
-| `GEMINI_API_KEY` | Optional | Enables Gemini requirement & suggestion extraction (server-side only; never exposed to browser) |
-| `GEMINI_MODEL` | `gemini-3.5-flash-lite` | Gemini model ID |
-| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Optional | Enables Google Calendar & Meet OAuth 2.0 integration |
-| `GOOGLE_REDIRECT_URI` | Auto on Render (`RENDER_EXTERNAL_URL`), else `http://127.0.0.1:8000/api/integrations/google-meet/callback` | OAuth callback URL matching Google Cloud Console |
+| `DATABASE_URL` | Yes | PostgreSQL URL (e.g. Neon.tech) or SQLite path (`sqlite:///./briefready.db`) |
+| `GROQ_API_KEY` | For audio | Enables Groq Whisper voice-to-text (server-side only) |
+| `GROQ_WHISPER_MODEL` | Optional | Defaults to `whisper-large-v3` |
+| `GROQ_LANGUAGE` | Optional | Leave blank to auto-detect English, Hindi, Hinglish, and more |
+| `GEMINI_API_KEY` | Optional | Enables AI extraction of requirements, tasks, and scope changes |
+| `GEMINI_MODEL` | Optional | Defaults to `gemini-3.5-flash-lite` |
+| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Optional | Enables Google Calendar & Meet connection |
+| `GOOGLE_REDIRECT_URI` | Optional | Auto-configured on Render via `RENDER_EXTERNAL_URL` |
+| `SEED_SAMPLE_DATA_ON_EMPTY` | Optional | Adds starter sample data on an empty database (`true` by default) |
 
 ---
 
-## Online Deployment (Render / Docker)
+## Hosting (Render + Docker)
 
-BriefReady includes a multi-stage `Dockerfile` that builds the React frontend and serves it alongside the FastAPI backend on a single port (`${PORT:-8000}`).
+BriefReady ships with a single multi-stage `Dockerfile` that builds the React app and serves both the website and API from one URL:
 
-- Full step-by-step Render setup, persistent disk configuration (`/var/data`), and environment variable recommendations are documented in **[docs/ONLINE_DEPLOYMENT.md](docs/ONLINE_DEPLOYMENT.md)**.
-- Chrome Web Store readiness notes are in **[docs/WEB_STORE_READINESS.md](docs/WEB_STORE_READINESS.md)**.
+1. Connect this repository in **Render → New → Web Service** and choose **Docker**.
+2. Add your environment variables (`DATABASE_URL` pointing to **Neon.tech PostgreSQL**, `GROQ_API_KEY`, `GEMINI_API_KEY`, and optional Google OAuth keys).
+3. Attach your custom domain and deploy!
 
 ---
 
 ## Testing & Verification
 
 ```powershell
-# Backend test suite (isolated temp SQLite database)
+# Run all 68 backend tests
 cd backend
 .\.venv\Scripts\python.exe -m pytest -v
 
-# Frontend production build
+# Build the production frontend
 cd frontend
 npm.cmd run build
 
-# Rebuild & verify extension ZIP
+# Rebuild the Chrome extension download ZIP
 .\backend\.venv\Scripts\python.exe scripts\build_extension_zip.py
 ```
 
 ---
 
-## Setup Notes
+## Team Code Swift
 
-- **Automatic local bootstrap:** `.\start-dev.bat` automatically runs `setup.ps1` if the virtual environment is missing and creates `.env` files from examples on first run.
-- **Resilient uploads:** Recordings recorded with the Chrome extension are buffered safely in IndexedDB with idempotent retry support until confirmed by the backend.
-- **Gemini & Google OAuth:** Configure keys in `backend/.env` for local runs or in **Render → Environment** for hosted deployments (never committed to Git).
-- **Cloud deployment:** On Render, audio transcription uses the Groq Whisper API (`GROQ_API_KEY`) directly from the backend — zero local model downloads — alongside project management, requirement review, PDF export, transcript import, Google Calendar/Meet OAuth, and Gemini AI analysis.
+**Track:** AI/ML · **College:** Galgotias College of Engineering and Technology (CSE, B.Tech 2nd Year)
+
+- **Kratika Chauhan** — Team Leader & Frontend
+- **Divyansh Kumar** — Backend
+- **Arya Chaudhary** — Research
+- **Fauzia Khan** — UI/UX

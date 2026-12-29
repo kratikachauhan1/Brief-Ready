@@ -63,3 +63,11 @@ backend/models/
 *.bin
 *.onnx
 .neon
+
+# Presentations, PDFs & internal documentation
+*.ppt
+*.pptx
+*.pdf
+BRIEFREADY_COMPLETE_DOCUMENTATION.md
+ROUND3_SUBMISSION_ANSWERS.md
+docs/
