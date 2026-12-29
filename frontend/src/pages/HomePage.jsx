@@ -20,6 +20,7 @@ import {
 import { api } from "../api/client";
 import SuggestionCard from "../components/communication/SuggestionCard";
 import AlertBanner from "../components/ui/AlertBanner";
+import AnimatedPlaceholder from "../components/ui/AnimatedPlaceholder";
 import SnowmanDecoration from "../components/winter/SnowmanDecoration";
 import { REQUIREMENT_STATUS_META } from "../constants/projectTypes";
 import { notifyProjectsUpdated } from "../utils/events";
@@ -27,6 +28,14 @@ import { notifyProjectsUpdated } from "../utils/events";
 const AUDIO_EXTENSIONS = [".mp3", ".wav", ".m4a", ".webm", ".ogg", ".flac", ".aac", ".mp4"];
 const TEXT_EXTENSIONS = [".txt", ".md", ".vtt"];
 const UNIFIED_ACCEPT = `${AUDIO_EXTENSIONS.join(",")},${TEXT_EXTENSIONS.join(",")},audio/*,text/plain,text/markdown,text/vtt`;
+
+const PLACEHOLDER_PROMPTS = [
+  "Upload a call recording...",
+  "Upload a WhatsApp chat (.txt)...",
+  "Upload a Google Meet recording...",
+  "Paste a client conversation...",
+  "Describe what you discussed with your client...",
+];
 
 function getFileExtension(name = "") {
   const idx = name.lastIndexOf(".");
@@ -590,16 +599,23 @@ export default function HomePage({ snowEnabled = false }) {
             onChange={(e) => handleSelectFile(e.target.files?.[0] || null)}
           />
 
-          <textarea
-            ref={textareaRef}
-            rows={3}
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            onKeyDown={handleKeyDown}
-            placeholder="Paste a conversation, upload a recording, or describe what you discussed with your client..."
-            className="w-full resize-none bg-transparent px-2 pt-1 text-[14px] leading-relaxed text-navy-900 placeholder:text-zinc-400 focus:outline-none sm:text-[14.5px]"
-            aria-label="Conversation, audio, or WhatsApp input"
-          />
+          <div className="relative">
+            <AnimatedPlaceholder
+              items={PLACEHOLDER_PROMPTS}
+              visible={text.length === 0}
+              delay={2600}
+              className="absolute inset-x-2 top-1 text-[14px] leading-relaxed sm:text-[14.5px]"
+            />
+            <textarea
+              ref={textareaRef}
+              rows={3}
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              onKeyDown={handleKeyDown}
+              className="relative z-10 w-full resize-none bg-transparent px-2 pt-1 text-[14px] leading-relaxed text-navy-900 focus:outline-none sm:text-[14.5px]"
+              aria-label="Paste a conversation, upload a call recording, WhatsApp chat, or Google Meet recording"
+            />
+          </div>
 
           {/* Attached file chip */}
           {attachedFile && (
